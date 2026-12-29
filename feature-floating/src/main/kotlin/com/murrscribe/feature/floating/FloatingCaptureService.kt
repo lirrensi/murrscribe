@@ -72,7 +72,8 @@ class FloatingCaptureService : Service() {
         captured.clear()
         FloatingHost.isCapturing = true
         FloatingHost.showState(FloatingUiState.Starting)
-        FloatingHost.showStatus("Listening… tap Talk again to stop")
+        // No "Listening…" note: the coral disc + wave already say it, and a
+        // say() note would linger 4 s past the end of the session.
         Log.d(TAG, "capture START gen=$generation")
         captureJob = scope.launch {
             val thisJob = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
@@ -154,7 +155,8 @@ class FloatingCaptureService : Service() {
                     if (transcriber == null) {
                         FloatingHost.showStatus("Dictation engine not wired by app")
                     } else {
-                        FloatingHost.showStatus("Transcribing…")
+                        // No "Transcribing…" note either (the Working arc is the
+                        // indicator): a say() note lives 4 s and reads as stuck.
                         val transcribeStartedAt = SystemClock.uptimeMillis()
                         val text = transcriber.transcribe(samples, FloatingHost.language)
                         Log.d(
@@ -171,6 +173,7 @@ class FloatingCaptureService : Service() {
                             // the accessibility service's deliverAuto).
                             val delivered = FloatingHost.deliver(text, generation)
                             Log.d(TAG, "deliver(gen=$generation)=$delivered")
+                            if (delivered) FloatingHost.clearNote()
                         }
                     }
                 }

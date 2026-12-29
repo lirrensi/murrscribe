@@ -33,6 +33,9 @@ object FloatingHost {
 
     fun showStatus(text: String) = accessibilityService?.say(text)
 
+    /** Clears any lingering bubble note immediately (success path). */
+    fun clearNote() = accessibilityService?.clearNote()
+
     fun showState(state: FloatingUiState) {
         uiState = state
         android.util.Log.d("MurrBubble", "uiState -> $state")

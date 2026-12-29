@@ -83,8 +83,8 @@ class MurrscribeAccessibilityService : AccessibilityService() {
     private var gestures: GestureMachine? = null
 
     private val guard = DestinationGuard()
-    private var noteText = ""
-    private var noteUntil = 0L
+    @Volatile private var noteText = ""
+    @Volatile private var noteUntil = 0L
     private var lastSight = ""
     private var copyUntil = 0L
     private var undelivered = false
@@ -367,6 +367,13 @@ class MurrscribeAccessibilityService : AccessibilityService() {
         noteText = words
         noteUntil = SystemClock.uptimeMillis() + 4_000
         refresh()
+    }
+
+    /** Clears the bubble note now (success path: no lingering "Transcribing…"). */
+    fun clearNote() {
+        noteText = ""
+        noteUntil = 0L
+        handler.post { refresh() }
     }
 
     fun postStatus(text: String) = say(text)
