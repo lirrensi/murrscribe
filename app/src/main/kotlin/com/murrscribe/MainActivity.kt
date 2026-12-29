@@ -36,6 +36,9 @@ class MainActivity : AppCompatActivity() {
         status = findViewById(R.id.status)
         fakeResult = findViewById(R.id.fakeResult)
 
+        findViewById<android.view.View>(R.id.rowSettings).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
         findViewById<android.view.View>(R.id.rowKeyboard).setOnClickListener {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         }
@@ -78,6 +81,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshStatus() {
         val graph = appGraph()
+
+        val detection = if (graph.lidEnabled) {
+            "Detection: ${if (graph.lidMode == "sherpa") "Sherpa LID" else "Telegram auto"}"
+        } else {
+            "Detection off"
+        }
+        findViewById<TextView>(R.id.settingsState).text =
+            "$detection • VAD ${graph.vadSensitivity.replaceFirstChar { it.titlecase() }}"
 
         val micGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED

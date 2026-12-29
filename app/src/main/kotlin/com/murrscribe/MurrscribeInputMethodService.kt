@@ -380,8 +380,9 @@ class MurrscribeInputMethodService : InputMethodService() {
             while (isActive) {
                 delay(100)
                 val at = SystemClock.uptimeMillis()
-                val silenceStop = graph.imeAutoMode && speechSeen &&
-                    at - lastVoiceAtMs >= 900
+                val silenceMs = graph.silenceAutoStopMs
+                val silenceStop = silenceMs > 0 && graph.imeAutoMode && speechSeen &&
+                    at - lastVoiceAtMs >= silenceMs
                 val capStop = at - recordStartedAtMs >= 30_000
                 if (silenceStop || capStop) {
                     stopAndTranscribe()

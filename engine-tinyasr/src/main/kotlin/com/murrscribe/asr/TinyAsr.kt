@@ -58,11 +58,14 @@ class TinyAsr {
      * Transcribes a whole recording.
      * @param pcm mono float32 samples at 16 kHz in [-1, 1] (unnormalized
      *   PCM16/32768 — tinyasr runs its own Silero VAD over the file)
-     * @param lang exactly one language code from the pack ("en", "ru", "uk")
+     * @param lang one language code from the pack ("en"), or several
+     *   comma-separated ("en,ru,uk") for Telegram auto-switch: the native
+     *   engine runs a full pass per language, the surest wins, and
+     *   [Result.language] reports the winner (tinyasr_file_lang).
      */
     @Synchronized
     fun transcribe(pcm: FloatArray, lang: String?): Result {
-        val safeLang = sanitizeLanguage(lang, getLanguages())
+        val safeLang = sanitizeLanguages(lang, getLanguages())
         if (models == 0L || pcm.isEmpty()) return Result("", safeLang)
         ensureLibraryLoaded()
 
@@ -93,7 +96,11 @@ class TinyAsr {
                     Log.e(TAG, "Unparseable tinyasr piece: $piece", e)
                 }
             }
-            return Result(text.toString().trim(), detected, words)
+            // Re-read after the passes: with several languages the winner is
+            // only known once the file was consumed (the pre-loop read can
+            // still name the starting language).
+            val detectedFinal = nativeFileLang(file)?.takeIf { it.isNotEmpty() } ?: detected
+            return Result(text.toString().trim(), detectedFinal, words)
         } finally {
             nativeFileFree(file)
         }
@@ -157,6 +164,23 @@ class TinyAsr {
          * Catalog spikes replace the hardcoded pack list over time; this
          * guard stays as the pack-level safety net.
          */
+        /**
+         * Passes a comma-separated language list through (filtered to codes
+         * the loaded pack actually has, order preserved) for multi-language
+         * auto-switch; a single/unknown code still sanitizes to one code.
+         */
+        @JvmStatic
+        fun sanitizeLanguages(lang: String?, available: Array<String>?): String {
+            val avail = if (available.isNullOrEmpty()) LANGUAGES else available
+            if (!lang.isNullOrBlank() && lang.contains(",")) {
+                val kept = lang.split(",").map { it.trim().lowercase() }
+                    .filter { wanted -> avail.any { it.equals(wanted, ignoreCase = true) } }
+                    .distinct()
+                if (kept.isNotEmpty()) return kept.joinToString(",")
+            }
+            return sanitizeLanguage(lang, avail)
+        }
+
         @JvmStatic
         fun sanitizeLanguage(lang: String?, available: Array<String>?): String {
             val avail = if (available.isNullOrEmpty()) LANGUAGES else available

@@ -19,6 +19,12 @@ object FloatingHost {
 
     @Volatile var language: String? = null // null = use the user's selected language
 
+    /** Floating quiet-stop in ms (0 = off) — Settings, synced from the app graph. */
+    @Volatile var quietStopMs: Int = 0
+
+    /** Auto-insert at the cursor (true = default HumType path; false = offer only). */
+    @Volatile var autoInsert: Boolean = true
+
     @Volatile var isCapturing: Boolean = false
 
     /** True between STOP and transcribe-finish (the "Finishing" phase). */
@@ -49,6 +55,9 @@ object FloatingHost {
     /** Auto-insert attempt for a finished dictation. True only if committed. */
     fun deliver(text: String, generation: Long): Boolean =
         accessibilityService?.deliverAuto(text, generation) ?: false
+
+    /** Keeps the result pending for the bubble's Insert/Copy offer. */
+    fun offer(text: String) = accessibilityService?.offerUndelivered(text)
 
     fun cancelSession() = accessibilityService?.cancelGuard()
 

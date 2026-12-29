@@ -33,6 +33,11 @@
             android:exported="false"
             android:label="Model setup" />
 
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:label="Settings" />
+
         <!-- Door A: IME voice-bar keyboard (user enables/selects it in Android settings) -->
         <service
             android:name=".MurrscribeInputMethodService"

@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
@@ -36,6 +37,9 @@ class FloatingCaptureService : Service() {
     private val audioSource = AndroidAudioSource()
     private var captureJob: Job? = null
     private var transcribeJob: Job? = null
+    private var quietJob: Job? = null
+    @Volatile private var speechSeen = false
+    @Volatile private var lastVoiceAtMs = 0L
     private var generation: Long = -1L
     private val captured = mutableListOf<ShortArray>()
 
@@ -50,6 +54,8 @@ class FloatingCaptureService : Service() {
             }
             ACTION_STOP -> stopAndTranscribe()
             ACTION_CANCEL -> {
+                quietJob?.cancel()
+                quietJob = null
                 captureJob?.cancel()
                 transcribeJob?.cancel()
                 captureJob = null
@@ -70,6 +76,8 @@ class FloatingCaptureService : Service() {
     private fun startCapture() {
         if (captureJob?.isActive == true) return
         captured.clear()
+        speechSeen = false
+        lastVoiceAtMs = SystemClock.uptimeMillis()
         FloatingHost.isCapturing = true
         FloatingHost.showState(FloatingUiState.Starting)
         // No "Listening…" note: the coral disc + wave already say it, and a
@@ -87,6 +95,10 @@ class FloatingCaptureService : Service() {
                     for (s in chunk) sumSq += (s.toDouble() * s.toDouble())
                     val rms = if (chunk.isEmpty()) 0.0 else sqrt(sumSq / chunk.size) / 32768.0
                     FloatingHost.onAudioLevel((rms * 3.0).toFloat().coerceIn(0f, 1f))
+                    if (rms > 0.02) {
+                        speechSeen = true
+                        lastVoiceAtMs = SystemClock.uptimeMillis()
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -111,9 +123,27 @@ class FloatingCaptureService : Service() {
                 }
             }
         }
+        // Quiet-stop watchdog (Settings → floating quiet stop, HumType-style):
+        // ends the dictation after configured silence following speech.
+        quietJob?.cancel()
+        val quietMs = FloatingHost.quietStopMs
+        if (quietMs > 0) {
+            quietJob = scope.launch {
+                while (true) {
+                    delay(200)
+                    if (speechSeen && SystemClock.uptimeMillis() - lastVoiceAtMs >= quietMs) {
+                        Log.d(TAG, "quiet-stop after ${quietMs}ms of silence")
+                        stopAndTranscribe()
+                        break
+                    }
+                }
+            }
+        }
     }
 
     private fun stopAndTranscribe() {
+        quietJob?.cancel()
+        quietJob = null
         val job = captureJob
         captureJob = null
         FloatingHost.isProcessing = true
@@ -171,9 +201,14 @@ class FloatingCaptureService : Service() {
                             // in the bound field. Only when that fails does
                             // the bubble offer Insert/Copy (handled inside
                             // the accessibility service's deliverAuto).
-                            val delivered = FloatingHost.deliver(text, generation)
-                            Log.d(TAG, "deliver(gen=$generation)=$delivered")
-                            if (delivered) FloatingHost.clearNote()
+                            if (FloatingHost.autoInsert) {
+                                val delivered = FloatingHost.deliver(text, generation)
+                                Log.d(TAG, "deliver(gen=$generation)=$delivered")
+                                if (delivered) FloatingHost.clearNote()
+                            } else {
+                                FloatingHost.offer(text)
+                                Log.d(TAG, "auto-insert off: kept for Insert/Copy gen=$generation")
+                            }
                         }
                     }
                 }

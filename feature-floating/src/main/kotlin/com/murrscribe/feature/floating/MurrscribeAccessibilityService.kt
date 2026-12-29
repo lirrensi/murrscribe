@@ -256,6 +256,15 @@ class MurrscribeAccessibilityService : AccessibilityService() {
         return requested
     }
 
+    /** Keeps [text] as the pending Insert/Copy offer without attempting insert. */
+    fun offerUndelivered(text: String) {
+        undelivered = true
+        lastText = text
+        copyPending = true
+        copyUntil = SystemClock.uptimeMillis() + 5_000
+        refresh()
+    }
+
     private fun requestInsert(generation: Long, text: String): Boolean {
         if (text.isEmpty()) return false
         val current = snapshot()

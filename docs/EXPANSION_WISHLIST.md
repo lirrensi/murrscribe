@@ -579,9 +579,15 @@ it documented), not a module-boundary consequence.
    (owner assumption confirmed as the working default). All model weights
    live outside the APK in model storage; tinyasr is the default, other
    engines (incl. gated Parakeet) are opt-in downloads.
-4. **Language detector: keep as a pluggable option** — enable/disable at
+4. **Language detector: keep as a pluggable option** - enable/disable at
    will; the owner wants the *best* detector available, choice TBD by spike
    evidence, not locked to Sherpa's Whisper-based LID.
+   **Implemented v1 (2026-12-29):** Settings → Detect spoken language
+   (default off) + choice: Telegram auto-switch (native multi-lang pass,
+   default) or Sherpa Whisper LID (reuses an installed multilingual Whisper
+   pack). Dedicated Telegram TinyLID needs a native-lib rebuild (upstream
+   `tinylid.h`, not in pinned v7) — backlog spike. Full donor-settings
+   audit: `docs/SETTINGS_INVENTORY.md`.
 
 **Build instruction (owner, 2026-12-29):** "lets go building … start
 organizing straight away." Constraints from the owner:

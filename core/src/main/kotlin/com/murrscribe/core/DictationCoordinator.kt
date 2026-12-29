@@ -40,7 +40,10 @@ class DictationCoordinator(
                 state = DictationState.Idle
                 val processor = postProcessor ?: return raw
                 return try {
-                    processor.process(raw, language ?: raw.language)
+                    // The engine's detected language wins over the requested
+                    // one: with multi-language passes (Telegram auto-switch)
+                    // the request is a list, the result language is truth.
+                    processor.process(raw, raw.language?.takeIf { it.isNotBlank() } ?: language)
                 } catch (e: Exception) {
                     // Cleanup must never lose words: fall back to raw wording.
                     raw

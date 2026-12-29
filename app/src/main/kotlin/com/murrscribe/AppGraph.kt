@@ -15,6 +15,7 @@ import com.murrscribe.core.DictationCoordinator
 import com.murrscribe.core.Transcript
 import com.murrscribe.engine.fake.FakeAsrEngine
 import com.murrscribe.engine.remote.RemoteAsrEngine
+import com.murrscribe.engine.sherpa.SherpaLanguageDetector
 import com.murrscribe.engine.sherpa.SherpaOnnxEngine
 import com.murrscribe.engine.tinyasr.TinyAsrEngine
 import com.murrscribe.feature.floating.FloatingHost
@@ -92,6 +93,73 @@ class AppGraph(private val context: Context) {
             prefs.edit().putString("selected_language", value.lowercase()).apply()
         }
 
+    // --- Settings (SettingsActivity; donor inventories in docs/SETTINGS_INVENTORY.md) ---
+    private val settingsPrefs: SharedPreferences =
+        context.getSharedPreferences("murrscribe_settings", Context.MODE_PRIVATE)
+
+    /** Sherpa-ONNX SLID detector (reuses an installed multilingual Whisper pack). */
+    val sherpaLid = SherpaLanguageDetector()
+
+    /** Language detection master switch (default off = manual language, as before). */
+    var lidEnabled: Boolean
+        get() = settingsPrefs.getBoolean("lid_enabled", false)
+        set(value) = settingsPrefs.edit().putBoolean("lid_enabled", value).apply().let { }
+
+    /** "telegram" (engine multi-language auto-switch, default) or "sherpa" (SLID). */
+    var lidMode: String
+        get() = settingsPrefs.getString("lid_mode", "telegram") ?: "telegram"
+        set(value) = settingsPrefs.edit().putString("lid_mode", value).apply().let { }
+
+    /** "low" | "normal" (default, pre-settings behavior) | "high". */
+    var vadSensitivity: String
+        get() = settingsPrefs.getString("vad_sensitivity", "normal") ?: "normal"
+        set(value) = settingsPrefs.edit().putString("vad_sensitivity", value).apply().let { }
+
+    /** Short-utterance rescue thresholds per sensitivity (see FAIL_CASES 001). */
+    data class VadProfile(
+        val speechRms: Double,
+        val trimPeak: Int,
+        val gainTarget: Float,
+        val gainCap: Float,
+    )
+
+    fun vadProfile(): VadProfile = when (vadSensitivity) {
+        "low" -> VadProfile(speechRms = 0.012, trimPeak = 1600, gainTarget = 0.70f, gainCap = 6f)
+        "high" -> VadProfile(speechRms = 0.004, trimPeak = 300, gainTarget = 0.90f, gainCap = 16f)
+        else -> VadProfile(speechRms = 0.008, trimPeak = 800, gainTarget = 0.85f, gainCap = 12f)
+    }
+
+    /** IME auto-mode silence endpoint, ms (0 = off). Default 900 = prior behavior. */
+    var silenceAutoStopMs: Int
+        get() = settingsPrefs.getInt("silence_auto_stop_ms", 900)
+        set(value) = settingsPrefs.edit().putInt("silence_auto_stop_ms", value).apply().let { }
+
+    /** Floating-mic quiet stop, ms (0 = off, HumType default). */
+    var floatingQuietStopMs: Int
+        get() = settingsPrefs.getInt("floating_quiet_stop_ms", 0)
+        set(value) = settingsPrefs.edit().putInt("floating_quiet_stop_ms", value).apply().let { }
+
+    /** Floating door default: auto-insert at cursor (off = offer Insert/Copy). */
+    var floatingAutoInsert: Boolean
+        get() = settingsPrefs.getBoolean("floating_auto_insert", true)
+        set(value) = settingsPrefs.edit().putBoolean("floating_auto_insert", value).apply().let { }
+
+    /** Kotlin text-rules cleanup (hesitations/dictionary). Off = raw wording. */
+    var cleanupEnabled: Boolean
+        get() = settingsPrefs.getBoolean("cleanup_enabled", true)
+        set(value) = settingsPrefs.edit().putBoolean("cleanup_enabled", value).apply().let { }
+
+    /** "system" (default) | "light" | "dark". */
+    var themeMode: String
+        get() = settingsPrefs.getString("theme_mode", "system") ?: "system"
+        set(value) = settingsPrefs.edit().putString("theme_mode", value).apply().let { }
+
+    /** Pushes the floating-door settings across the module bridge. */
+    fun syncFloatingSettings() {
+        FloatingHost.quietStopMs = floatingQuietStopMs
+        FloatingHost.autoInsert = floatingAutoInsert
+    }
+
     /**
      * Model storage lives OUTSIDE the APK (owner decision). We deliberately
      * keep the current app's external files dir so an in-place update on a
@@ -136,7 +204,7 @@ class AppGraph(private val context: Context) {
 
     /** Coordinator wired with Kotlin text rules (raw fallback built in). */
     fun coordinatorFor(engine: AsrEngine): DictationCoordinator =
-        DictationCoordinator(engine, KotlinTextPostProcessor())
+        DictationCoordinator(engine, if (cleanupEnabled) KotlinTextPostProcessor() else null)
 
     /** True when any 64 ms window carries speech-like energy (RMS > ~0.8%). */
     fun hasSpeechEnergy(samples: ShortArray): Boolean {
@@ -146,7 +214,7 @@ class AppGraph(private val context: Context) {
             var sumSq = 0.0
             for (j in i until end) sumSq += samples[j].toDouble() * samples[j].toDouble()
             val rms = sqrt(sumSq / maxOf(1, end - i)) / 32768.0
-            if (rms > 0.008) return true
+            if (rms > vadProfile().speechRms) return true
             i = end
         }
         return false
@@ -191,15 +259,32 @@ class AppGraph(private val context: Context) {
             catalogPacks.filter { isPackInstalled(it) }.forEach { add(it) }
         }.distinctBy { it.id }
 
+        // Language detection (Settings): Sherpa SLID pre-detects once here;
+        // Telegram auto-switch happens per-pack inside the native engine
+        // (multi-language pass, surest wins) — see sessionLang below.
+        val lidLang: String? = if (lidEnabled && lidMode == "sherpa") {
+            detectLanguageSherpa(samples)
+        } else {
+            null
+        }
+        val hint: String? = lidLang ?: language
+
         var lastError: Exception? = null
         var lastBlank: Pair<Transcript, String>? = null
         for (pack in candidates) {
             if (!isPackInstalled(pack)) continue
-            val lang = languageFor(pack, language)
+            val lang = languageFor(pack, hint)
+            val sessionLang = if (lidEnabled && lidMode == "telegram" &&
+                pack.engineId == "tinyasr"
+            ) {
+                pack.languages.joinToString(",")
+            } else {
+                lang
+            }
             try {
                 val result = withContext(Dispatchers.Default) {
                     val coordinator = coordinatorForLoaded(pack, lang, translate)
-                    var transcript = coordinator.transcribe(samples, lang)
+                    var transcript = coordinator.transcribe(samples, sessionLang)
                     if (transcript.text.isBlank() && hasSpeechEnergy) {
                         val trimmed = trimToSpeech(samples)
                         val (boosted, gain) = normalizePeak(trimmed)
@@ -209,13 +294,18 @@ class AppGraph(private val context: Context) {
                                 "empty from ${pack.id}: retry trimmed+gain x$gain " +
                                     "samples=${boosted.size}",
                             )
-                            val retry = coordinator.transcribe(boosted, lang)
+                            val retry = coordinator.transcribe(boosted, sessionLang)
                             if (retry.text.isNotBlank()) transcript = retry
                         }
                     }
                     transcript
                 }
-                if (result.text.isNotBlank()) return result to pack.displayName
+                if (result.text.isNotBlank()) {
+                    if (lidEnabled) {
+                        Log.d(TAG, "detector (${lidMode}) lang=${result.language} pack=${pack.id}")
+                    }
+                    return result to pack.displayName
+                }
                 Log.d(TAG, "empty result from ${pack.id} (lang=$lang); trying next engine")
                 lastBlank = result to pack.displayName
             } catch (e: CancellationException) {
@@ -231,6 +321,38 @@ class AppGraph(private val context: Context) {
         }
         val suffix = lastError?.message?.let { " (last error: $it)" } ?: ""
         return fake to "fake (no usable model pack installed$suffix)"
+    }
+
+    /**
+     * Sherpa SLID detection via the smallest installed multilingual Whisper
+     * pack (its encoder+decoder graphs are the SLID model). Null when no
+     * such pack is installed or detection fails — caller falls back to the
+     * user's selected language.
+     */
+    private suspend fun detectLanguageSherpa(samples: ShortArray): String? {
+        val pack = catalogPacks
+            .filter { it.family == "whisper" && it.languages.size > 1 && isPackInstalled(it) }
+            .minByOrNull { it.totalSizeBytes }
+            ?: run {
+                Log.d(TAG, "SLID: no multilingual Whisper pack installed; skipping detection")
+                return null
+            }
+        val files = packFiles(pack)
+        val encoder = files.firstOrNull { it.name.contains("encoder") && it.name.contains("int8") }
+            ?: files.firstOrNull { it.name.contains("encoder") }
+            ?: return null
+        val decoder = files.firstOrNull { it.name.contains("decoder") && it.name.contains("int8") }
+            ?: files.firstOrNull { it.name.contains("decoder") }
+            ?: return null
+        return try {
+            sherpaLid.load(encoder.absolutePath, decoder.absolutePath)
+            val code = sherpaLid.detect(samples)
+            Log.d(TAG, "SLID detected=$code via ${pack.id}")
+            code
+        } catch (e: Exception) {
+            Log.w(TAG, "SLID failed (falling back to selected language): ${e.message}")
+            null
+        }
     }
 
     private suspend fun coordinatorForLoaded(
@@ -275,7 +397,7 @@ class AppGraph(private val context: Context) {
                 val a = abs(samples[j].toInt())
                 if (a > peak) peak = a
             }
-            if (peak > 800) {
+            if (peak > vadProfile().trimPeak) {
                 if (first < 0) first = i
                 last = end
             }
@@ -288,7 +410,7 @@ class AppGraph(private val context: Context) {
         return if (from == 0 && to == samples.size) samples else samples.copyOfRange(from, to)
     }
 
-    /** Peak-normalizes to ~0.85 full scale, gain capped at 12x. */
+    /** Peak-normalizes toward the VAD profile's target, gain capped by profile. */
     private fun normalizePeak(samples: ShortArray): Pair<ShortArray, Float> {
         var peak = 0
         for (s in samples) {
@@ -297,7 +419,8 @@ class AppGraph(private val context: Context) {
         }
         if (peak == 0) return samples to 1f
         val peakFloat = peak / 32768f
-        val gain = (0.85f / peakFloat).coerceIn(1f, 12f)
+        val profile = vadProfile()
+        val gain = (profile.gainTarget / peakFloat).coerceIn(1f, profile.gainCap)
         if (gain <= 1.01f) return samples to gain
         val boosted = ShortArray(samples.size) { i ->
             (samples[i] * gain).toInt().coerceIn(-32767, 32767).toShort()
@@ -330,6 +453,14 @@ class MurrscribeApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph(this)
+        graph.syncFloatingSettings()
+        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+            when (graph.themeMode) {
+                "light" -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+                "dark" -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+                else -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            },
+        )
         // Floating door (feature module) transcribes through the same graph.
         FloatingHost.transcriber = FloatingTranscriber { samples, language ->
             graph.transcribeBest(
