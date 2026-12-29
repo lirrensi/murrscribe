@@ -10,12 +10,14 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import com.murrscribe.audio.AndroidAudioSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlin.math.sqrt
 
 /**
  * Microphone foreground host for the floating door (HumType `CaptureService`
@@ -31,6 +33,7 @@ class FloatingCaptureService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val audioSource = AndroidAudioSource()
     private var captureJob: Job? = null
+    private var transcribeJob: Job? = null
     private val captured = mutableListOf<ShortArray>()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -42,9 +45,12 @@ class FloatingCaptureService : Service() {
             ACTION_STOP -> stopAndTranscribe()
             ACTION_CANCEL -> {
                 captureJob?.cancel()
+                transcribeJob?.cancel()
                 captureJob = null
+                transcribeJob = null
                 captured.clear()
                 FloatingHost.isCapturing = false
+                FloatingHost.showState(FloatingUiState.Idle)
                 FloatingHost.showStatus("Cancelled")
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -57,11 +63,16 @@ class FloatingCaptureService : Service() {
         if (captureJob?.isActive == true) return
         captured.clear()
         FloatingHost.isCapturing = true
+        FloatingHost.showState(FloatingUiState.Listening)
         FloatingHost.showStatus("Listening… tap Talk again to stop")
         captureJob = scope.launch {
             runCatching {
                 audioSource.capture { chunk ->
                     synchronized(captured) { captured += chunk }
+                    var sumSq = 0.0
+                    for (s in chunk) sumSq += (s.toDouble() * s.toDouble())
+                    val rms = if (chunk.isEmpty()) 0.0 else sqrt(sumSq / chunk.size) / 32768.0
+                    FloatingHost.onAudioLevel((rms * 3.0).toFloat().coerceIn(0f, 1f))
                 }
             }
         }
@@ -70,7 +81,7 @@ class FloatingCaptureService : Service() {
     private fun stopAndTranscribe() {
         val job = captureJob
         captureJob = null
-        scope.launch {
+        transcribeJob = scope.launch {
             job?.cancel()
             val samples: ShortArray = synchronized(captured) {
                 val total = captured.sumOf { it.size }
@@ -84,6 +95,7 @@ class FloatingCaptureService : Service() {
             }
             captured.clear()
             FloatingHost.isCapturing = false
+            FloatingHost.showState(FloatingUiState.Processing)
             // Mic is closed (job cancelled) before recognition starts.
             try {
                 if (samples.isEmpty()) {
@@ -105,9 +117,12 @@ class FloatingCaptureService : Service() {
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                FloatingHost.showStatus("Cancelled")
             } catch (e: Exception) {
                 FloatingHost.showStatus("Error: ${e.message}")
             } finally {
+                FloatingHost.showState(FloatingUiState.Idle)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -157,6 +172,7 @@ class FloatingCaptureService : Service() {
 
     override fun onDestroy() {
         captureJob?.cancel()
+        transcribeJob?.cancel()
         FloatingHost.isCapturing = false
         scope.cancel()
         super.onDestroy()

@@ -1,6 +1,6 @@
 package com.murrscribe
 
-import android.app.Activity
+import androidx.appcompat.app.AppCompatActivity
 import android.graphics.Color
 import android.os.Bundle
 import android.view.View
@@ -29,7 +29,7 @@ import java.util.Locale
  * pack they need (resumable, size+SHA-256 verified, atomic), and taps Use.
  * Downloads never happen implicitly — dictation stays fully offline after.
  */
-class SetupActivity : Activity() {
+class SetupActivity : AppCompatActivity() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var installer: PackInstaller
@@ -113,35 +113,58 @@ class SetupActivity : Activity() {
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
         for (descriptor in DefaultCatalog.packs) {
-            val container = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(4), dp(10), dp(4), dp(10))
+            val card = com.google.android.material.card.MaterialCardView(this).apply {
+                radius = dp(16).toFloat()
+                cardElevation = dp(2).toFloat()
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
-                )
+                ).apply { bottomMargin = dp(12) }
+            }
+            val container = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
             }
             val title = TextView(this).apply {
                 text = descriptor.displayName
                 textSize = 17f
-                setTextColor(Color.BLACK)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(Color.parseColor("#1D1B20"))
             }
-            val status = TextView(this).apply { textSize = 14f }
+            val status = TextView(this).apply {
+                textSize = 14f
+                setTextColor(Color.parseColor("#49454F"))
+            }
             val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            fun rowButton(label: String): Button = Button(this@SetupActivity).apply {
-                text = label
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            fun rowButton(label: String, outlined: Boolean): Button {
+                val button = if (outlined) {
+                    com.google.android.material.button.MaterialButton(
+                        this@SetupActivity,
+                        null,
+                        com.google.android.material.R.attr.materialButtonOutlinedStyle,
+                    )
+                } else {
+                    com.google.android.material.button.MaterialButton(this@SetupActivity)
+                }
+                return button.apply {
+                    text = label
+                    cornerRadius = dp(12)
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
+                    ).apply { marginStart = dp(4); marginEnd = dp(4) }
+                }
             }
-            val download = rowButton("Download")
-            val use = rowButton("Use")
-            val delete = rowButton("Delete")
+            val download = rowButton("Download", outlined = false)
+            val use = rowButton("Use", outlined = true)
+            val delete = rowButton("Delete", outlined = true)
             buttons.addView(download)
             buttons.addView(use)
             buttons.addView(delete)
             container.addView(title)
             container.addView(status)
             container.addView(buttons)
-            packList.addView(container)
+            card.addView(container)
+            packList.addView(card)
 
             val row = RowViews(descriptor, status, download, use, delete)
             rows += row

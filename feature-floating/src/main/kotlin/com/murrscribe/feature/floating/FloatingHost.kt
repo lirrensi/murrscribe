@@ -5,6 +5,8 @@ fun interface FloatingTranscriber {
     suspend fun transcribe(samples: ShortArray, language: String?): String
 }
 
+enum class FloatingUiState { Idle, Listening, Processing }
+
 /**
  * The bridge between :app (which owns engines/coordinator) and this
  * feature module's services. Same-process by design (single-process v1);
@@ -23,7 +25,11 @@ object FloatingHost {
 
     fun showStatus(text: String) = accessibilityService?.postStatus(text)
 
-    fun deliver(text: String) = accessibilityService?.deliver(text) ?: false
+    fun showState(state: FloatingUiState) = accessibilityService?.postState(state)
+
+    fun onAudioLevel(level: Float) = accessibilityService?.postLevel(level)
+
+    fun deliver(text: String): Boolean = accessibilityService?.deliver(text) ?: false
 }
 
 /** Backwards-readable placeholder kept for status UIs. */

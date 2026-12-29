@@ -37,6 +37,7 @@ android {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
+    implementation(libs.material)
     implementation(libs.kotlinx.coroutines.android)
 
     // More modules, on purpose — separation first (owner decision).
