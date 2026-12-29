@@ -41,10 +41,40 @@ class AppGraph(private val context: Context) {
             prefs.edit().putString("selected_pack_id", value).apply()
         }
 
-    var selectedLanguage: String
-        get() = prefs.getString("selected_language", null) ?: "en"
+    // --- IME voice-bar state (ported Whisper+ behaviour) ---
+    private val imePrefs: SharedPreferences =
+        context.getSharedPreferences("murrscribe_ime", Context.MODE_PRIVATE)
+
+    var imeAutoMode: Boolean
+        get() = imePrefs.getBoolean("ime_mode_auto", false)
         set(value) {
-            prefs.edit().putString("selected_language", value.lowercase()).apply()
+            imePrefs.edit().putBoolean("ime_mode_auto", value).apply()
+        }
+
+    var imeActiveSlot: Int
+        get() = imePrefs.getInt("ime_active_slot", 1)
+        set(value) {
+            imePrefs.edit().putInt("ime_active_slot", if (value == 2) 2 else 1).apply()
+        }
+
+    fun imeSlotLanguage(slot: Int): String {
+        val key = if (slot == 2) "ime_slot2_language" else "ime_slot1_language"
+        imePrefs.getString(key, null)?.let { return it }
+        // Legacy setup-spinner preference seeds slot 1 on first run.
+        if (slot == 1) prefs.getString("selected_language", null)?.let { return it }
+        return if (slot == 2) "ru" else "en"
+    }
+
+    fun setImeSlotLanguage(slot: Int, language: String) {
+        val key = if (slot == 2) "ime_slot2_language" else "ime_slot1_language"
+        imePrefs.edit().putString(key, language.lowercase()).apply()
+    }
+
+    /** The language dictation uses: the active IME slot's language. */
+    var selectedLanguage: String
+        get() = imeSlotLanguage(imeActiveSlot)
+        set(value) {
+            setImeSlotLanguage(imeActiveSlot, value.lowercase())
         }
 
     /**
@@ -116,6 +146,7 @@ class AppGraph(private val context: Context) {
     suspend fun transcribeBest(
         samples: ShortArray,
         language: String? = null,
+        translate: Boolean = false,
     ): Pair<Transcript, String> {
         val candidates = buildList {
             add(selectedPack())
@@ -144,6 +175,7 @@ class AppGraph(private val context: Context) {
                                     family = pack.family,
                                     extras = mapOf(
                                         "languages" to pack.languages.joinToString(","),
+                                        "task" to if (translate) "translate" else "transcribe",
                                     ),
                                 ),
                             )

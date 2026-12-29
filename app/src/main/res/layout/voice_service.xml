@@ -1,28 +1,148 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Ported Whisper+ voice bar (A auto / 1 / 2 slots / keyboard switch /
+     stop / translate, big mic, backspace-repeat, enter), Material-styled.
+     Behaviour lives in MurrscribeInputMethodService. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_ime_bar"
+    android:clipToPadding="false"
     android:orientation="vertical"
-    android:paddingStart="16dp"
-    android:paddingTop="16dp"
-    android:paddingEnd="16dp"
-    android:paddingBottom="32dp">
+    android:paddingStart="12dp"
+    android:paddingTop="10dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="14dp">
 
-    <TextView
-        android:id="@+id/status"
+    <com.google.android.material.progressindicator.LinearProgressIndicator
+        android:id="@+id/processing_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="#EDE7F6"
-        android:textSize="14sp" />
+        android:visibility="gone"
+        app:indicatorColor="?attr/colorPrimary"
+        app:trackColor="@color/lightGrey"
+        app:trackCornerRadius="2dp"
+        app:trackThickness="4dp" />
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btnMic"
+    <RelativeLayout
         android:layout_width="match_parent"
-        android:layout_height="64dp"
-        android:layout_marginTop="12dp"
-        android:text="Hold to talk"
-        android:textSize="18sp"
-        app:cornerRadius="32dp" />
+        android:layout_height="48dp"
+        android:layout_marginBottom="6dp">
+
+        <ImageButton
+            android:id="@+id/btnModeAuto"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_alignParentStart="true"
+            android:background="@android:color/transparent"
+            android:contentDescription="Auto mode"
+            android:src="@drawable/ic_auto_off_36dp" />
+
+        <ImageButton
+            android:id="@+id/btnLang1"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="6dp"
+            android:layout_toEndOf="@id/btnModeAuto"
+            android:background="@android:color/transparent"
+            android:contentDescription="Language slot 1"
+            android:src="@drawable/ic_counter_1_off_36dp" />
+
+        <ImageButton
+            android:id="@+id/btnLang2"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="6dp"
+            android:layout_toEndOf="@id/btnLang1"
+            android:background="@android:color/transparent"
+            android:contentDescription="Language slot 2"
+            android:src="@drawable/ic_counter_2_off_36dp" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerHorizontal="true"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/btnKeyboard"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginHorizontal="4dp"
+                android:background="@android:color/transparent"
+                android:contentDescription="Switch keyboard"
+                android:src="@drawable/ic_keyboard_36dp" />
+
+            <ImageButton
+                android:id="@+id/btnStop"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginHorizontal="4dp"
+                android:background="@android:color/transparent"
+                android:contentDescription="Stop recording"
+                android:src="@drawable/ic_stop_recording_36dp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btnTranslate"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_alignParentEnd="true"
+            android:background="@android:color/transparent"
+            android:contentDescription="Translate"
+            android:src="@drawable/ic_english_off_36dp" />
+    </RelativeLayout>
+
+    <TextView
+        android:id="@+id/tv_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:maxLines="2"
+        android:paddingHorizontal="10dp"
+        android:textColor="@color/murrscribe_coral"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
+    <RelativeLayout
+        android:id="@+id/layout_buttons"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_marginHorizontal="4dp">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnRecord"
+            android:layout_width="96dp"
+            android:layout_height="52dp"
+            android:layout_centerHorizontal="true"
+            android:layout_marginVertical="2dp"
+            android:contentDescription="Hold to talk"
+            app:cornerRadius="26dp"
+            app:icon="@drawable/ic_mic_48dp"
+            app:iconGravity="textStart"
+            app:iconPadding="0dp"
+            app:iconSize="36dp"
+            app:iconTint="@android:color/white" />
+
+        <ImageButton
+            android:id="@+id/btnDel"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginVertical="4dp"
+            android:layout_toStartOf="@id/btnEnter"
+            android:background="@drawable/rounded_button_background"
+            android:contentDescription="Delete"
+            android:src="@drawable/ic_keyboard_del_48dp" />
+
+        <ImageButton
+            android:id="@+id/btnEnter"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_alignParentEnd="true"
+            android:layout_marginVertical="4dp"
+            android:background="@drawable/rounded_button_background"
+            android:contentDescription="Enter"
+            android:src="@drawable/ic_keyboard_return_48dp" />
+    </RelativeLayout>
 </LinearLayout>

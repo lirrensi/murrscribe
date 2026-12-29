@@ -7,4 +7,9 @@
     <color name="murrscribe_on_surface">#1D1B20</color>
     <color name="murrscribe_error">#B3261E</color>
     <color name="murrscribe_coral">#FF6B57</color>
+    <!-- Compat names used by the ported Whisper+ bar drawables -->
+    <color name="colorAccent">#6750A4</color>
+    <color name="colorAccentDark">#4F378B</color>
+    <color name="darkGrey">#23202B</color>
+    <color name="lightGrey">#CAC4D0</color>
 </resources>

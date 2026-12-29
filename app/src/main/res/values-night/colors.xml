@@ -7,4 +7,8 @@
     <color name="murrscribe_on_surface">#E6E0E9</color>
     <color name="murrscribe_error">#F2B8B5</color>
     <color name="murrscribe_coral">#FF6B57</color>
+    <color name="colorAccent">#D0BCFF</color>
+    <color name="colorAccentDark">#B69DF8</color>
+    <color name="darkGrey">#23202B</color>
+    <color name="lightGrey">#938F99</color>
 </resources>
