@@ -523,13 +523,19 @@ class MurrscribeAccessibilityService : AccessibilityService() {
         applyAppearance()
         params.y = prefs.getInt("y", dp(300))
         clamp()
+        if (bubble?.parent != null) {
+            // Already attached (a hide() removal raced us): never add twice.
+            shown = true
+            return
+        }
         try {
             wm.addView(bubble, params)
             shown = true
         } catch (e: RuntimeException) {
             shown = false
+            // Deliberately NO say()/refresh() here (HumType parity): refresh
+            // would re-enter show() synchronously and recurse until ANR.
             Log.e(TAG, "Button could not be shown", e)
-            say("Allow the floating button in Android settings.")
         }
     }
 
@@ -741,8 +747,14 @@ class MurrscribeAccessibilityService : AccessibilityService() {
             guard.cancel()
         }
         if (shown) {
-            runCatching { wm?.removeView(bubble) }
-            shown = false
+            try {
+                wm?.removeView(bubble)
+                shown = false
+            } catch (e: RuntimeException) {
+                // Removal failed: keep shown=true so show() never re-adds an
+                // already-parented view (that path must not spin refresh()).
+                if (bubble?.parent == null) shown = false
+            }
         }
     }
 
