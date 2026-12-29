@@ -35,6 +35,7 @@ object FloatingHost {
 
     fun showState(state: FloatingUiState) {
         uiState = state
+        android.util.Log.d("MurrBubble", "uiState -> $state")
         accessibilityService?.postState(state)
     }
 

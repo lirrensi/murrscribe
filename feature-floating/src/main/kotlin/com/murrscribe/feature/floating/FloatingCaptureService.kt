@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
+import android.util.Log
 import com.murrscribe.audio.AndroidAudioSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +56,7 @@ class FloatingCaptureService : Service() {
                 transcribeJob = null
                 captured.clear()
                 FloatingHost.isCapturing = false
+                FloatingHost.isProcessing = false
                 FloatingHost.cancelSession()
                 FloatingHost.showState(FloatingUiState.Idle)
                 FloatingHost.showStatus("Cancelled")
@@ -70,8 +73,10 @@ class FloatingCaptureService : Service() {
         FloatingHost.isCapturing = true
         FloatingHost.showState(FloatingUiState.Starting)
         FloatingHost.showStatus("Listening… tap Talk again to stop")
+        Log.d(TAG, "capture START gen=$generation")
         captureJob = scope.launch {
-            runCatching {
+            val thisJob = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+            try {
                 audioSource.capture { chunk ->
                     synchronized(captured) { captured += chunk }
                     if (FloatingHost.uiState == FloatingUiState.Starting) {
@@ -82,6 +87,27 @@ class FloatingCaptureService : Service() {
                     val rms = if (chunk.isEmpty()) 0.0 else sqrt(sumSq / chunk.size) / 32768.0
                     FloatingHost.onAudioLevel((rms * 3.0).toFloat().coerceIn(0f, 1f))
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "capture failed", e)
+                if (captureJob === thisJob && !FloatingHost.isProcessing) {
+                    FloatingHost.isCapturing = false
+                    FloatingHost.showState(FloatingUiState.Idle)
+                    FloatingHost.showStatus("Microphone failed to start")
+                }
+            } finally {
+                // Spontaneous capture death (not via STOP, which routes
+                // through stopAndTranscribe + isProcessing) must never
+                // leave the bubble stuck in Starting/Listening.
+                if (captureJob === thisJob && !FloatingHost.isProcessing) {
+                    FloatingHost.isCapturing = false
+                    if (FloatingHost.uiState == FloatingUiState.Starting ||
+                        FloatingHost.uiState == FloatingUiState.Listening
+                    ) {
+                        FloatingHost.showState(FloatingUiState.Idle)
+                    }
+                }
             }
         }
     }
@@ -89,27 +115,38 @@ class FloatingCaptureService : Service() {
     private fun stopAndTranscribe() {
         val job = captureJob
         captureJob = null
+        FloatingHost.isProcessing = true
+        val stopRequestedAt = SystemClock.uptimeMillis()
+        Log.d(TAG, "stop requested gen=$generation")
         transcribeJob = scope.launch {
-            job?.cancel()
-            // Join before slicing: the final in-flight chunk(s) must land
-            // in the buffer first (same release race as the IME door).
-            runCatching { job?.join() }
-            FloatingHost.recordingFinished()
-            val samples: ShortArray = synchronized(captured) {
-                val total = captured.sumOf { it.size }
-                ShortArray(total).also { out ->
-                    var off = 0
-                    for (c in captured) {
-                        c.copyInto(out, off)
-                        off += c.size
+            try {
+                job?.cancel()
+                // Join before slicing: the final in-flight chunk(s) must land
+                // in the buffer first (same release race as the IME door).
+                runCatching { job?.join() }
+                Log.d(
+                    TAG,
+                    "capture joined after ${SystemClock.uptimeMillis() - stopRequestedAt}ms",
+                )
+                FloatingHost.recordingFinished()
+                // Mic is closed (job joined) before recognition starts.
+                FloatingHost.isCapturing = false
+                FloatingHost.showState(FloatingUiState.Processing)
+                val samples: ShortArray = synchronized(captured) {
+                    val total = captured.sumOf { it.size }
+                    ShortArray(total).also { out ->
+                        var off = 0
+                        for (c in captured) {
+                            c.copyInto(out, off)
+                            off += c.size
+                        }
                     }
                 }
-            }
-            captured.clear()
-            FloatingHost.isCapturing = false
-            FloatingHost.showState(FloatingUiState.Processing)
-            // Mic is closed (job cancelled) before recognition starts.
-            try {
+                captured.clear()
+                Log.d(
+                    TAG,
+                    "samples=${samples.size} durationMs=${samples.size * 1000 / 16_000}",
+                )
                 if (samples.isEmpty()) {
                     FloatingHost.showStatus("No audio captured")
                 } else {
@@ -118,7 +155,13 @@ class FloatingCaptureService : Service() {
                         FloatingHost.showStatus("Dictation engine not wired by app")
                     } else {
                         FloatingHost.showStatus("Transcribing…")
+                        val transcribeStartedAt = SystemClock.uptimeMillis()
                         val text = transcriber.transcribe(samples, FloatingHost.language)
+                        Log.d(
+                            TAG,
+                            "transcribed chars=${text.length} in " +
+                                "${SystemClock.uptimeMillis() - transcribeStartedAt}ms",
+                        )
                         if (text.isBlank()) {
                             FloatingHost.showStatus("No speech heard")
                         } else {
@@ -126,16 +169,29 @@ class FloatingCaptureService : Service() {
                             // in the bound field. Only when that fails does
                             // the bubble offer Insert/Copy (handled inside
                             // the accessibility service's deliverAuto).
-                            FloatingHost.deliver(text, generation)
+                            val delivered = FloatingHost.deliver(text, generation)
+                            Log.d(TAG, "deliver(gen=$generation)=$delivered")
                         }
                     }
                 }
             } catch (e: CancellationException) {
+                Log.d(TAG, "transcribe cancelled")
                 FloatingHost.showStatus("Cancelled")
             } catch (e: Exception) {
+                Log.e(TAG, "transcribe failed", e)
                 FloatingHost.showStatus("Error: ${e.message}")
             } finally {
+                // EVERY exit path (incl. cancellation before the inner try)
+                // returns the bubble to Idle — a stuck Processing state was
+                // the reported 3-5 s "transcribing forever" symptom.
+                FloatingHost.isCapturing = false
+                FloatingHost.isProcessing = false
                 FloatingHost.showState(FloatingUiState.Idle)
+                Log.d(
+                    TAG,
+                    "session done gen=$generation totalMs=" +
+                        "${SystemClock.uptimeMillis() - stopRequestedAt}",
+                )
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -192,6 +248,7 @@ class FloatingCaptureService : Service() {
     }
 
     companion object {
+        private const val TAG = "MurrCap"
         const val EXTRA_GENERATION = "generation"
         const val ACTION_START = "com.murrscribe.feature.floating.START"
         const val ACTION_STOP = "com.murrscribe.feature.floating.STOP"
