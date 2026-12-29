@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Material 3 look (same framework family HumType's UI is built on),
-         with Murrscribe's violet primary. Layouts use explicit Material
-         widget tags, so plain AppCompatActivity suffices. -->
+         with Murrscribe's red primary (owner call 2026-12-29). Layouts use
+         explicit Material widget tags, so plain AppCompatActivity suffices. -->
     <style name="Theme.Murrscribe" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/murrscribe_primary</item>
         <item name="colorOnPrimary">@color/murrscribe_on_primary</item>

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="murrscribe_primary">#D0BCFF</color>
-    <color name="murrscribe_on_primary">#381E72</color>
-    <color name="murrscribe_secondary_container">#4A4458</color>
+    <color name="murrscribe_primary">#FFB4A8</color>
+    <color name="murrscribe_on_primary">#690005</color>
+    <color name="murrscribe_secondary_container">#5F1410</color>
     <color name="murrscribe_surface">#141218</color>
     <color name="murrscribe_surface_container">#211F26</color>
     <color name="murrscribe_on_surface">#E6E0E9</color>
@@ -12,8 +12,8 @@
     <color name="murrscribe_success">#81C784</color>
     <color name="murrscribe_warning">#FFB86B</color>
     <color name="murrscribe_coral">#FF6B57</color>
-    <color name="colorAccent">#D0BCFF</color>
-    <color name="colorAccentDark">#B69DF8</color>
+    <color name="colorAccent">#FFB4A8</color>
+    <color name="colorAccentDark">#FF8974</color>
     <color name="darkGrey">#23202B</color>
     <color name="lightGrey">#938F99</color>
 </resources>
