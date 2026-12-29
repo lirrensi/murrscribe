@@ -1,0 +1,23 @@
+# Android / Gradle
+.gradle/
+build/
+*/build/
+local.properties
+*.iml
+.idea/
+.externalNativeBuild/
+.cxx/
+captures/
+*.apk
+*.aab
+
+# User model weights are never committed (downloaded per-install, see docs)
+*.tzf
+*.tzf.gz
+*.onnx
+!app/src/main/assets/*.onnx
+models/
+asr-models/
+
+# Downstream engines fetched by pinned scripts (see module READMEs)
+engine-sherpa/libs/*.aar

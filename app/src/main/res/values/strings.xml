@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Murrscribe</string>
+    <string name="voice_input">Murrscribe Voice Input</string>
+    <string name="ime_hint">Hold the mic and talk, release to insert text.</string>
+</resources>

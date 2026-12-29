@@ -1,0 +1,48 @@
+package com.murrscribe.core
+
+/** Files/paths an engine needs loaded before it can recognize. */
+data class LoadRequest(
+    /** Primary model file or pack path (engine-defined meaning). */
+    val modelPath: String,
+    /** Optional secondary file (e.g. VAD model for tinyasr). */
+    val secondaryPath: String? = null,
+    /** Language the engine should be prepared for, when it is not universal. */
+    val language: String? = null,
+)
+
+/** Thrown (or returned via session failure) when an engine cannot run yet. */
+class AsrUnavailableException(message: String) : Exception(message)
+
+/**
+ * The single engine contract every ASR backend implements (local ONNX via
+ * Sherpa, tinyasr, remote endpoints, fakes in tests). Adding an engine =
+ * adding one adapter module implementing this interface; nothing else in
+ * the app changes.
+ */
+interface AsrEngine {
+    /** Stable machine id, e.g. "tinyasr", "sherpa-onnx", "fake". */
+    val id: String
+
+    /** Human-readable name for UI/catalog purposes. */
+    val displayName: String
+
+    /** True when this build can actually run (native lib present, stub done). */
+    val isAvailable: Boolean
+
+    fun supportsLanguage(language: String): Boolean
+
+    /** Heavy init. Must be called off the main thread. */
+    suspend fun load(request: LoadRequest)
+
+    /** Starts a session pinned to [language] (or auto when null, if supported). */
+    suspend fun newSession(language: String?): AsrSession
+
+    fun close()
+}
+
+/** One recognition session. Audio is pushed as 16 kHz mono PCM16 chunks. */
+interface AsrSession {
+    suspend fun push(samples: ShortArray)
+    suspend fun finish(): Transcript
+    fun cancel()
+}
