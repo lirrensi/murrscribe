@@ -8,6 +8,12 @@ data class LoadRequest(
     val secondaryPath: String? = null,
     /** Language the engine should be prepared for, when it is not universal. */
     val language: String? = null,
+    /** Pack directory for multi-file model packs (e.g. Sherpa-ONNX). */
+    val packDir: String? = null,
+    /** Runtime family/config shape inside the owning engine, when it has several. */
+    val family: String? = null,
+    /** Engine-defined overrides (file roles, modelType, numThreads, endpoints…). */
+    val extras: Map<String, String> = emptyMap(),
 )
 
 /** Thrown (or returned via session failure) when an engine cannot run yet. */

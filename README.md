@@ -41,12 +41,12 @@ never leaves the phone.
 | `:core` | Pure-Kotlin contracts & brain: `AsrEngine`/`AsrSession`, `Transcript`, coordinator, catalog descriptors, ports (`AudioSource`, `TextSink`, `LanguageDetector`, `TextPostProcessor`) |
 | `:audio` | `AudioRecord` capture (16 kHz mono PCM16) behind the `AudioSource` seam |
 | `:engine-tinyasr` | Telegram tinyasr adapter (default engine) + prebuilt `libtinyasr.so` |
-| `:engine-sherpa` | Sherpa-ONNX adapter — **stub pending the pinned-AAR spike** (see its README) |
-| `:engine-remote` | Cloud ASR adapters — placeholder skeleton |
+| `:engine-sherpa` | Sherpa-ONNX adapter — pinned AAR wired (`scripts/fetch-sherpa.ps1` once after cloning; see its README) |
+| `:engine-remote` | User-endpoint remote ASR (OpenAI-compatible multipart upload) |
 | `:engine-fake` | Deterministic fake engine for tests/previews |
 | `:text-rules` | Kotlin text post-processing (dictionary, language-gated rules) |
 | `:model-manager` | SHA-256 verification + atomic model installs |
-| `:feature-floating` | Floating mic + Accessibility door — placeholder pending the mic-FGS spike (see its README) |
+| `:feature-floating` | Floating mic + Accessibility door (bubble, mic-FGS capture host, ranked insertion sinks; on-device spike pending) |
 
 Dependency rule: `:app` → `:core` + engines/features; engines → `:core`;
 `:core` depends on nothing Android. Adding an engine, a detector, a
@@ -60,6 +60,7 @@ or emulator for the tinyasr native lib.
 
 ```powershell
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"  # or your JDK 21
+.\scripts\fetch-sherpa.ps1   # once: pinned Sherpa AAR into engine-sherpa/libs (git-ignored)
 .\gradlew.bat :app:assembleDebug
 # unit tests for the pure-Kotlin modules:
 .\gradlew.bat :text-rules:test :model-manager:test :engine-fake:test

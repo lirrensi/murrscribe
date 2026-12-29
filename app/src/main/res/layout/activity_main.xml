@@ -34,6 +34,20 @@
         android:text="Enable Murrscribe keyboard (Android settings)" />
 
     <Button
+        android:id="@+id/btnA11ySettings"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Enable floating mic (Accessibility settings)" />
+
+    <Button
+        android:id="@+id/btnOverlaySettings"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Allow floating button overlay" />
+
+    <Button
         android:id="@+id/btnFakeTest"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

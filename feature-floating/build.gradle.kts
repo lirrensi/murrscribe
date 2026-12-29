@@ -24,4 +24,6 @@ android {
 
 dependencies {
     api(project(":core"))
+    implementation(project(":audio"))
+    implementation(libs.kotlinx.coroutines.android)
 }

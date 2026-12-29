@@ -1,0 +1,172 @@
+package com.murrscribe.feature.floating
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import com.murrscribe.audio.AndroidAudioSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+
+/**
+ * Microphone foreground host for the floating door (HumType `CaptureService`
+ * shape): owns exactly one recording session, keeps the mic foreground
+ * notification alive while capturing, closes the mic before transcription,
+ * and delivers the result through the accessibility service's sink.
+ *
+ * Started/stopped by the bubble (in the accessibility service) via
+ * explicit intents. The IME door deliberately does NOT use this service.
+ */
+class FloatingCaptureService : Service() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val audioSource = AndroidAudioSource()
+    private var captureJob: Job? = null
+    private val captured = mutableListOf<ShortArray>()
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForegroundNotification()
+        when (intent?.action) {
+            ACTION_START -> startCapture()
+            ACTION_STOP -> stopAndTranscribe()
+            ACTION_CANCEL -> {
+                captureJob?.cancel()
+                captureJob = null
+                captured.clear()
+                FloatingHost.isCapturing = false
+                FloatingHost.showStatus("Cancelled")
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startCapture() {
+        if (captureJob?.isActive == true) return
+        captured.clear()
+        FloatingHost.isCapturing = true
+        FloatingHost.showStatus("Listening… tap Talk again to stop")
+        captureJob = scope.launch {
+            runCatching {
+                audioSource.capture { chunk ->
+                    synchronized(captured) { captured += chunk }
+                }
+            }
+        }
+    }
+
+    private fun stopAndTranscribe() {
+        val job = captureJob
+        captureJob = null
+        scope.launch {
+            job?.cancel()
+            val samples: ShortArray = synchronized(captured) {
+                val total = captured.sumOf { it.size }
+                ShortArray(total).also { out ->
+                    var off = 0
+                    for (c in captured) {
+                        c.copyInto(out, off)
+                        off += c.size
+                    }
+                }
+            }
+            captured.clear()
+            FloatingHost.isCapturing = false
+            // Mic is closed (job cancelled) before recognition starts.
+            try {
+                if (samples.isEmpty()) {
+                    FloatingHost.showStatus("No audio captured")
+                } else {
+                    val transcriber = FloatingHost.transcriber
+                    if (transcriber == null) {
+                        FloatingHost.showStatus("Dictation engine not wired by app")
+                    } else {
+                        FloatingHost.showStatus("Transcribing…")
+                        val text = transcriber.transcribe(samples, FloatingHost.language)
+                        if (text.isBlank()) {
+                            FloatingHost.showStatus("No speech heard")
+                        } else {
+                            val delivered = FloatingHost.deliver(text)
+                            if (!delivered) {
+                                FloatingHost.showStatus("Copied — paste manually")
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                FloatingHost.showStatus("Error: ${e.message}")
+            } finally {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+    }
+
+    private fun startForegroundNotification() {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Dictation", NotificationManager.IMPORTANCE_LOW),
+            )
+        }
+        val stopIntent = PendingIntent.getService(
+            this,
+            0,
+            Intent(this, FloatingCaptureService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification: Notification =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(this, CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(this)
+            }
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentTitle("Murrscribe is listening")
+                .setContentText("Tap Stop when you're done talking")
+                .addAction(
+                    Notification.Action.Builder(
+                        android.graphics.drawable.Icon.createWithResource(
+                            this, android.R.drawable.ic_media_pause,
+                        ),
+                        "Stop",
+                        stopIntent,
+                    ).build(),
+                )
+                .setOngoing(true)
+                .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else {
+            startForeground(NOTIF_ID, notification)
+        }
+    }
+
+    override fun onDestroy() {
+        captureJob?.cancel()
+        FloatingHost.isCapturing = false
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_START = "com.murrscribe.feature.floating.START"
+        const val ACTION_STOP = "com.murrscribe.feature.floating.STOP"
+        const val ACTION_CANCEL = "com.murrscribe.feature.floating.CANCEL"
+        private const val CHANNEL_ID = "murrscribe-floating"
+        private const val NOTIF_ID = 1001
+    }
+}

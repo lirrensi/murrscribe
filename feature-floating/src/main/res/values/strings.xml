@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="floating_accessibility_label">Murrscribe floating mic</string>
+    <string name="floating_accessibility_description">Shows Murrscribe\'s floating microphone button beside your keyboard, notices which text field is focused, and inserts dictated text there. It only looks at the focused field to decide where text goes; your voice and words stay on this phone.</string>
+</resources>

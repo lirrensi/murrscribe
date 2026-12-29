@@ -99,19 +99,7 @@ class MurrscribeInputMethodService : InputMethodService() {
                 return@launch
             }
             try {
-                val (transcript, engineLabel) = withContext(Dispatchers.Default) {
-                    if (graph.tinyModelsPresent()) {
-                        val (pack, vad) = graph.tinyModelFiles()
-                        graph.tinyAsrEngine.load(
-                            LoadRequest(pack.absolutePath, vad.absolutePath, "en"),
-                        )
-                        graph.coordinatorFor(graph.tinyAsrEngine)
-                            .transcribe(samples, "en") to "tinyasr"
-                    } else {
-                        graph.coordinatorFor(graph.fakeEngine)
-                            .transcribe(samples, "en") to "fake (no model pack yet)"
-                    }
-                }
+                val (transcript, engineLabel) = graph.transcribeBest(samples, "en")
                 val connection = currentInputConnection
                 if (connection == null) {
                     status.text = "No input connection: $transcript"

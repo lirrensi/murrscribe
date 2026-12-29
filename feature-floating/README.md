@@ -1,4 +1,4 @@
-# :feature-floating — floating mic + Accessibility door (spike pending)
+# :feature-floating — floating mic + Accessibility door (v1 built, on-device spike pending)
 
 HumType mode: a small mic button floats beside the user's *existing*
 keyboard, backed by an Accessibility service. Explicit opt-in only
@@ -21,8 +21,24 @@ keyboard, backed by an Accessibility service. Explicit opt-in only
 - **Bubble:** draggable, snaps to edges, size/opacity settings, hides when
   locked / no eligible field / own IME voice-bar already showing.
 
-## Gating spike
+## Built in v1
 
-Starting a microphone FGS from an overlay tap on API 34–36 (Pixel +
-Samsung) is undecided platform behaviour. Spike it (with the crash-impact
-and Sherpa-load spikes) before building any floating UI here.
+- `MurrscribeAccessibilityService` hosts the bubble (programmatic views,
+  tap-to-toggle / hold-to-talk gesture), tracks the focused editable field,
+  hides in password fields / without overlay permission / with no eligible
+  field, and owns the ranked insertion sinks (`ACTION_SET_TEXT`, then
+  sensitive-flagged clipboard copy).
+- `FloatingCaptureService` is the `microphone` foreground capture host
+  (API 34+ typed `startForeground`), records via `:audio`, closes the mic
+  before transcribing through the app-registered `FloatingHost.transcriber`,
+  and delivers via the accessibility service.
+- `:app` registers the transcriber (shared tinyasr/fake selection) and
+  links the Accessibility + overlay settings screens from MainActivity.
+
+## Still to spike on-device
+
+Starting the microphone FGS from an overlay tap on API 34–36 (Pixel +
+Samsung) is platform behaviour that compile-time cannot prove — validate
+on real devices (with the crash-impact and Sherpa-load spikes) before
+calling the floating door done. Bubble insertion via `ACTION_SET_TEXT` is
+likewise best-effort across apps; the copy fallback covers rejections.

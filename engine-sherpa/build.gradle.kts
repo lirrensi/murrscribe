@@ -25,9 +25,25 @@ android {
 
 dependencies {
     api(project(":core"))
-    // SHERPA AAR SPIKE PENDING: a single pinned, checksum-verified release AAR
-    // will be fetched into libs/ by an explicit scripts/fetch-sherpa.ps1
-    // (HumType pattern) and added here as implementation(files("libs/...aar")).
+    // Single pinned, checksum-verified release AAR (v1.13.8), fetched into
+    // libs/ by scripts/fetch-sherpa.ps1 — run it once after cloning.
     // NEVER add regular onnxruntime-android: Sherpa's AAR already ships
     // libonnxruntime.so; a second copy collides. See README.md in this module.
+    implementation(files("libs/sherpa-onnx-1.13.8.aar"))
+    implementation(libs.kotlinx.coroutines.android)
 }
+
+val sherpaAar = layout.projectDirectory.file("libs/sherpa-onnx-1.13.8.aar")
+val verifySherpaAar = tasks.register("verifySherpaAar") {
+    description = "Fail loudly when the pinned Sherpa AAR is missing (run scripts/fetch-sherpa.ps1)."
+    doLast {
+        val f = sherpaAar.asFile
+        check(f.exists()) {
+            "Pinned Sherpa AAR missing at libs/sherpa-onnx-1.13.8.aar — run scripts/fetch-sherpa.ps1 first."
+        }
+        check(f.length() == 50129134L) {
+            "Sherpa AAR size mismatch — re-run scripts/fetch-sherpa.ps1 (pinned v1.13.8, 50129134 bytes)."
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(verifySherpaAar) }
