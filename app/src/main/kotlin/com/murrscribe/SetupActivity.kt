@@ -1,16 +1,20 @@
 package com.murrscribe
 
-import androidx.appcompat.app.AppCompatActivity
-import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
+import android.widget.AutoCompleteTextView
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.murrscribe.core.DefaultCatalog
 import com.murrscribe.core.ModelDescriptor
 import com.murrscribe.setup.PackInstaller
@@ -24,10 +28,17 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * Model setup (the logical layer): the bundled catalog lists packs by the
+ * Model select (the logical layer): the bundled catalog lists packs by the
  * languages they cover; the user picks a language, downloads exactly the
  * pack they need (resumable, size+SHA-256 verified, atomic), and taps Use.
  * Downloads never happen implicitly — dictation stays fully offline after.
+ *
+ * Card anatomy: title + state badge, language coverage line, size/engine/RAM
+ * meta line, optional progress line, and only the buttons that make sense
+ * for the pack's state (Download when absent; Use/Delete when installed;
+ * a disabled "✓ Selected" in place of Use for the active pack). The active
+ * card is stroked in primary on the secondary container — selection must be
+ * visible at a glance, not buried in a status sentence.
  */
 class SetupActivity : AppCompatActivity() {
 
@@ -35,15 +46,20 @@ class SetupActivity : AppCompatActivity() {
     private lateinit var installer: PackInstaller
     private lateinit var packList: LinearLayout
     private lateinit var statusLine: TextView
-    private lateinit var languageSpinner: Spinner
+    private lateinit var packCount: TextView
+    private lateinit var languageField: AutoCompleteTextView
     private lateinit var cancelButton: Button
+    private lateinit var downloadProgress: LinearProgressIndicator
 
     private var downloadJob: Job? = null
-    private var spinnerWarmingUp = false
+    private var languages: List<String> = listOf("en")
 
     private class RowViews(
         val descriptor: ModelDescriptor,
-        val status: TextView,
+        val card: MaterialCardView,
+        val badge: TextView,
+        val meta: TextView,
+        val progress: TextView,
         val download: Button,
         val use: Button,
         val delete: Button,
@@ -54,68 +70,79 @@ class SetupActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_setup)
+        findViewById<View>(R.id.root).applySystemBarInsets()
         installer = PackInstaller(appGraph())
         packList = findViewById(R.id.packList)
         statusLine = findViewById(R.id.setupStatus)
-        languageSpinner = findViewById(R.id.languageSpinner)
+        packCount = findViewById(R.id.packCount)
+        languageField = findViewById(R.id.languageField)
         cancelButton = findViewById(R.id.btnCancelDownload)
+        downloadProgress = findViewById(R.id.downloadProgress)
         cancelButton.setOnClickListener { downloadJob?.cancel() }
+        findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)
+            .setNavigationOnClickListener { finish() }
 
-        setupLanguageSpinner()
+        setupLanguageField()
         buildRows()
         refreshAll()
     }
 
-    private fun setupLanguageSpinner() {
+    private fun setupLanguageField() {
         val graph = appGraph()
-        val languages = DefaultCatalog.allLanguages().ifEmpty { listOf("en") }
+        languages = DefaultCatalog.allLanguages().ifEmpty { listOf("en") }
         val adapter = ArrayAdapter(
             this,
-            R.layout.spinner_item,
+            R.layout.dropdown_item,
             languages.map { languageLabel(it) },
         )
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        languageSpinner.adapter = adapter
+        languageField.setAdapter(adapter)
         val selectedIndex = languages.indexOfFirst {
             it.equals(graph.selectedLanguage, ignoreCase = true)
         }.coerceAtLeast(0)
-        spinnerWarmingUp = true
-        languageSpinner.setSelection(selectedIndex)
-        spinnerWarmingUp = false
-        languageSpinner.onItemSelectedListener =
-            object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(
-                    parent: android.widget.AdapterView<*>?,
-                    view: View?,
-                    position: Int,
-                    id: Long,
-                ) {
-                    if (spinnerWarmingUp) return
-                    graph.selectedLanguage = languages[position]
-                    statusLine.text = "Spoken language: ${languageLabel(languages[position])}"
-                }
-
-                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-            }
+        languageField.setText(languageLabel(languages[selectedIndex]), false)
+        languageField.setOnClickListener { languageField.showDropDown() }
+        languageField.setOnItemClickListener { _, _, position, _ ->
+            graph.selectedLanguage = languages[position]
+            statusLine.text =
+                "Spoken language: ${languageLabel(languages[position])}. " +
+                    "Packs covering it are marked below."
+            refreshAll()
+        }
     }
 
+    /** "English (en)" — display name in English, never the ROOT-locale code. */
     private fun languageLabel(code: String): String {
         val base = code.substringBefore("-").substringBefore("_")
+        val display = languageName(code)
+        return if (display.equals(base, ignoreCase = true)) {
+            code.uppercase(Locale.ROOT)
+        } else {
+            "$display (${base.lowercase(Locale.ROOT)})"
+        }
+    }
+
+    private fun languageName(code: String): String {
+        val base = code.substringBefore("-").substringBefore("_").lowercase(Locale.ROOT)
+        if (base == "auto") return "Automatic"
         val display = try {
-            java.util.Locale.forLanguageTag(base).getDisplayLanguage(java.util.Locale.ROOT)
+            Locale.forLanguageTag(base).getDisplayLanguage(Locale.ENGLISH)
+                .replaceFirstChar { it.titlecase(Locale.ENGLISH) }
         } catch (e: Exception) {
             base
         }
-        return if (display.isBlank()) code else "$display ($code)"
+        return display.ifBlank { code }
     }
 
     private fun buildRows() {
         val density = resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
+        val onSurface = ContextCompat.getColor(this, R.color.murrscribe_on_surface)
+        val onVariant = ContextCompat.getColor(this, R.color.murrscribe_on_surface_variant)
+
         for (descriptor in DefaultCatalog.packs) {
-            val card = com.google.android.material.card.MaterialCardView(this).apply {
-                radius = dp(16).toFloat()
-                cardElevation = dp(2).toFloat()
+            val card = MaterialCardView(this).apply {
+                radius = dp(20).toFloat()
+                cardElevation = dp(1).toFloat()
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -123,34 +150,80 @@ class SetupActivity : AppCompatActivity() {
             }
             val container = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(14), dp(16), dp(14))
+                setPadding(dp(18), dp(16), dp(18), dp(16))
+            }
+
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
             }
             val title = TextView(this).apply {
                 text = descriptor.displayName
-                textSize = 17f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(Color.parseColor("#1D1B20"))
+                textSize = 16f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(onSurface)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
-            val status = TextView(this).apply {
+            val badge = TextView(this).apply {
+                textSize = 11f
+                setTypeface(typeface, Typeface.BOLD)
+                letterSpacing = 0.06f
+                setPadding(dp(10), dp(4), dp(10), dp(5))
+                maxLines = 1
+            }
+            header.addView(title)
+            header.addView(badge)
+
+            val languagesView = TextView(this).apply {
+                text = descriptor.languages.joinToString(" • ") { languageName(it) }
                 textSize = 14f
-                setTextColor(Color.parseColor("#49454F"))
+                setTextColor(onSurface)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(6) }
             }
-            val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val meta = TextView(this).apply {
+                textSize = 13f
+                setTextColor(onVariant)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(3) }
+            }
+            val progress = TextView(this).apply {
+                textSize = 13f
+                setTextColor(onVariant)
+                visibility = View.GONE
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(8) }
+            }
+
+            val buttons = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(14) }
+            }
             fun rowButton(label: String, outlined: Boolean): Button {
                 val button = if (outlined) {
-                    com.google.android.material.button.MaterialButton(
+                    MaterialButton(
                         this@SetupActivity,
                         null,
                         com.google.android.material.R.attr.materialButtonOutlinedStyle,
                     )
                 } else {
-                    com.google.android.material.button.MaterialButton(this@SetupActivity)
+                    MaterialButton(this@SetupActivity)
                 }
                 return button.apply {
                     text = label
-                    textSize = 13f
+                    textSize = 14f
                     isAllCaps = false
-                    setPadding(dp(4), dp(8), dp(4), dp(8))
+                    minimumHeight = dp(44)
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
                     cornerRadius = dp(12)
                     layoutParams = LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,
@@ -158,18 +231,21 @@ class SetupActivity : AppCompatActivity() {
                 }
             }
             val download = rowButton("Download", outlined = false)
-            val use = rowButton("Use", outlined = true)
+            val use = rowButton("Use", outlined = false)
             val delete = rowButton("Delete", outlined = true)
             buttons.addView(download)
             buttons.addView(use)
             buttons.addView(delete)
-            container.addView(title)
-            container.addView(status)
+
+            container.addView(header)
+            container.addView(languagesView)
+            container.addView(meta)
+            container.addView(progress)
             container.addView(buttons)
             card.addView(container)
             packList.addView(card)
 
-            val row = RowViews(descriptor, status, download, use, delete)
+            val row = RowViews(descriptor, card, badge, meta, progress, download, use, delete)
             rows += row
             download.setOnClickListener { startDownload(row) }
             use.setOnClickListener {
@@ -180,6 +256,7 @@ class SetupActivity : AppCompatActivity() {
                     }
                 ) {
                     graph.selectedLanguage = preferredLanguage(descriptor)
+                    languageField.setText(languageLabel(graph.selectedLanguage), false)
                 }
                 refreshAll()
                 statusLine.text = "${descriptor.displayName} selected for dictation."
@@ -208,26 +285,37 @@ class SetupActivity : AppCompatActivity() {
         if (downloadJob?.isActive == true) return
         val descriptor = row.descriptor
         cancelButton.visibility = View.VISIBLE
+        downloadProgress.visibility = View.VISIBLE
+        downloadProgress.isIndeterminate = true
+        row.download.isEnabled = false
+        row.progress.visibility = View.VISIBLE
         downloadJob = scope.launch {
             try {
                 installer.install(descriptor) { label, fraction ->
                     runOnUiThread {
                         val pct = fraction?.let { " — ${(it * 100).toInt()}%" } ?: ""
-                        row.status.text = "Downloading $label$pct"
+                        row.progress.text = "Downloading $label$pct"
                         statusLine.text = "Downloading ${descriptor.displayName}…"
+                        if (fraction != null) {
+                            downloadProgress.isIndeterminate = false
+                            downloadProgress.setProgressCompat((fraction * 100).toInt(), true)
+                        }
                     }
                 }
                 val graph = appGraph()
                 graph.selectedPackId = descriptor.id
                 graph.selectedLanguage = preferredLanguage(descriptor)
+                languageField.setText(languageLabel(graph.selectedLanguage), false)
                 statusLine.text = "Installed and selected: ${descriptor.displayName}"
                 Toast.makeText(this@SetupActivity, "Model installed", Toast.LENGTH_SHORT).show()
             } catch (e: CancellationException) {
-                statusLine.text = "Download cancelled — partial files keep for resume."
+                statusLine.text = "Download cancelled — partial files kept for resume."
             } catch (e: Exception) {
                 statusLine.text = "Download failed: ${e.message}"
             } finally {
                 cancelButton.visibility = View.GONE
+                downloadProgress.visibility = View.GONE
+                row.progress.visibility = View.GONE
                 refreshAll()
             }
         }
@@ -235,22 +323,93 @@ class SetupActivity : AppCompatActivity() {
 
     private fun refreshAll() {
         val graph = appGraph()
+        val primary = ContextCompat.getColor(this, R.color.murrscribe_primary)
+        val onPrimary = ContextCompat.getColor(this, R.color.murrscribe_on_primary)
+        val onSurface = ContextCompat.getColor(this, R.color.murrscribe_on_surface)
+        val onVariant = ContextCompat.getColor(this, R.color.murrscribe_on_surface_variant)
+        val secondaryContainer =
+            ContextCompat.getColor(this, R.color.murrscribe_secondary_container)
+        val surfaceContainer =
+            ContextCompat.getColor(this, R.color.murrscribe_surface_container)
+        val outline = ContextCompat.getColor(this, R.color.murrscribe_outline)
+        val density = resources.displayMetrics.density
+        val selectedBase = graph.selectedLanguage.substringBefore("-")
+            .substringBefore("_").lowercase(Locale.ROOT)
+        var installedCount = 0
+
         for (row in rows) {
             val d = row.descriptor
             val installed = graph.isPackInstalled(d)
             val selected = graph.selectedPackId == d.id
-            val sizeMb = d.totalSizeBytes / 1_000_000.0
-            row.status.text = buildString {
-                append(if (installed) "Installed" else "Not downloaded")
-                if (selected) append(" • SELECTED")
-                append(" • %.0f MB".format(Locale.US, sizeMb))
-                append(" • ${d.engineId}")
-                if (d.minRamMb != null) append(" • needs ~${d.minRamMb} MB RAM")
+            if (installed) installedCount++
+            val coversLanguage = d.languages.any {
+                it.substringBefore("-").substringBefore("_")
+                    .equals(selectedBase, ignoreCase = true)
             }
-            row.use.isEnabled = installed
-            row.delete.isEnabled = installed
-            row.download.isEnabled = !installed
+
+            // Badge: selection must read at a glance.
+            when {
+                selected && installed -> {
+                    row.badge.text = "✓ SELECTED"
+                    row.badge.background =
+                        ContextCompat.getDrawable(this, R.drawable.chip_selected)
+                    row.badge.setTextColor(onPrimary)
+                }
+                installed -> {
+                    row.badge.text = "INSTALLED"
+                    row.badge.background =
+                        ContextCompat.getDrawable(this, R.drawable.chip_muted)
+                    row.badge.setTextColor(onSurface)
+                }
+                else -> {
+                    row.badge.text = "NOT DOWNLOADED"
+                    row.badge.background =
+                        ContextCompat.getDrawable(this, R.drawable.chip_muted)
+                    row.badge.setTextColor(onVariant)
+                }
+            }
+
+            // Selected card: primary stroke on secondary container.
+            row.card.strokeWidth = ((if (selected && installed) 2 else 1) * density).toInt()
+            row.card.strokeColor = if (selected && installed) primary else outline
+            row.card.setCardBackgroundColor(
+                if (selected && installed) secondaryContainer else surfaceContainer,
+            )
+
+            val sizeMb = d.totalSizeBytes / 1_000_000.0
+            row.meta.text = buildString {
+                append(
+                    if (sizeMb >= 1000) "%.1f GB".format(Locale.US, sizeMb / 1000.0)
+                    else "%.0f MB".format(Locale.US, sizeMb),
+                )
+                append(" • ")
+                append(
+                    when (d.engineId) {
+                        "tinyasr" -> "Telegram tinyasr"
+                        "sherpa-onnx" -> "Sherpa-ONNX"
+                        else -> d.engineId
+                    },
+                )
+                val minRam = d.minRamMb
+                if (minRam != null) {
+                    append(" • needs ~")
+                    append(
+                        if (minRam >= 1024) "%.0f GB RAM".format(Locale.US, minRam / 1024.0)
+                        else "$minRam MB RAM",
+                    )
+                }
+                if (coversLanguage) append(" • Covers your language ✓")
+            }
+
+            // Only the buttons that make sense for this state.
+            row.download.visibility = if (installed) View.GONE else View.VISIBLE
+            row.use.visibility = if (installed) View.VISIBLE else View.GONE
+            row.delete.visibility = if (installed) View.VISIBLE else View.GONE
+            row.use.isEnabled = !selected
+            row.use.text = if (selected) "✓ Selected" else "Use"
+            row.download.isEnabled = true
         }
+        packCount.text = "$installedCount of ${rows.size} downloaded"
     }
 
     override fun onDestroy() {

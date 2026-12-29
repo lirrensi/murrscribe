@@ -4,8 +4,13 @@
     <color name="murrscribe_on_primary">#381E72</color>
     <color name="murrscribe_secondary_container">#4A4458</color>
     <color name="murrscribe_surface">#141218</color>
+    <color name="murrscribe_surface_container">#211F26</color>
     <color name="murrscribe_on_surface">#E6E0E9</color>
+    <color name="murrscribe_on_surface_variant">#CAC4D0</color>
+    <color name="murrscribe_outline">#938F99</color>
     <color name="murrscribe_error">#F2B8B5</color>
+    <color name="murrscribe_success">#81C784</color>
+    <color name="murrscribe_warning">#FFB86B</color>
     <color name="murrscribe_coral">#FF6B57</color>
     <color name="colorAccent">#D0BCFF</color>
     <color name="colorAccentDark">#B69DF8</color>

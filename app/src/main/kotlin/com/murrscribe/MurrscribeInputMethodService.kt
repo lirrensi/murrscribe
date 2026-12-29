@@ -255,7 +255,8 @@ class MurrscribeInputMethodService : InputMethodService() {
         val popup = PopupMenu(this, anchor)
         languages.forEachIndexed { index, code ->
             val label = try {
-                Locale.forLanguageTag(code).getDisplayLanguage(Locale.ROOT)
+                Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH)
+                    .replaceFirstChar { it.titlecase(Locale.ENGLISH) }
             } catch (e: Exception) {
                 code
             }
