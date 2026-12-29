@@ -16,7 +16,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.ImageButton
-import android.widget.RelativeLayout
+import android.widget.PopupMenu
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
@@ -29,24 +29,26 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.sqrt
 
 /**
- * Door A — the IME voice-bar keyboard, ported faithfully from the proven
- * Whisper+ bar (same controls, same behaviours) onto the new core:
+ * Door A — the IME voice bar, owner-reversed layout (2026-12-29):
  *
- * - **A** toggles auto mode (persisted; switches back to the previous IME,
- *   upstream behaviour — dictation then starts automatically and stops on
- *   ~0.9 s of silence after speech; the big-mic row hides, Stop appears)
- * - **1 / 2** select language slots (default en / ru; the Setup language
- *   spinner writes the active slot)
- * - **keyboard** switches to the previous IME
- * - **Stop** ends an auto recording immediately
- * - **EN globe** toggles translate-to-English (honoured by Sherpa Whisper
- *   packs via the task parameter; tinyasr has no translate mode)
- * - **big mic**: hold-to-talk in manual mode (release transcribes)
- * - **backspace**: tap deletes, hold repeats (500 ms delay, then 100 ms)
- * - **enter**: sends KEYCODE_ENTER
+ * ```
+ * Row 1: [⌨ switch]        [🎤 voice]        [⌫ backspace]
+ * Row 2: [A auto/manual]   [EN language ▾]   [↵ enter]
+ * ```
+ *
+ * The mic is **always** in the top row. In manual mode it is hold-to-talk
+ * (press, speak, release transcribes). In auto mode dictation starts when
+ * the keyboard appears, stops after ~0.9 s of silence following speech,
+ * and the same top-row button becomes Stop while recording.
+ *
+ * **EN** is a language picker across every language your installed packs
+ * already cover (tap → popup). It replaced the old 1/2 preset slots and
+ * the translate toggle. A switches auto/manual (persisted) and, as in
+ * upstream Whisper+, hands back to the previous keyboard afterwards.
  */
 class MurrscribeInputMethodService : InputMethodService() {
 
@@ -62,20 +64,14 @@ class MurrscribeInputMethodService : InputMethodService() {
     @Volatile private var lastVoiceAtMs = 0L
     @Volatile private var recordStartedAtMs = 0L
 
-    private var translate = false
-
     private lateinit var btnRecord: MaterialButton
     private lateinit var btnKeyboard: ImageButton
-    private lateinit var btnStop: ImageButton
-    private lateinit var btnTranslate: ImageButton
     private lateinit var btnModeAuto: ImageButton
+    private lateinit var btnLanguage: MaterialButton
     private lateinit var btnEnter: ImageButton
     private lateinit var btnDel: ImageButton
-    private lateinit var btnLang1: ImageButton
-    private lateinit var btnLang2: ImageButton
     private lateinit var processingBar: LinearProgressIndicator
     private lateinit var tvStatus: TextView
-    private lateinit var layoutButtons: RelativeLayout
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreateInputView(): View {
@@ -98,16 +94,12 @@ class MurrscribeInputMethodService : InputMethodService() {
 
         btnRecord = view.findViewById(R.id.btnRecord)
         btnKeyboard = view.findViewById(R.id.btnKeyboard)
-        btnStop = view.findViewById(R.id.btnStop)
-        btnTranslate = view.findViewById(R.id.btnTranslate)
         btnModeAuto = view.findViewById(R.id.btnModeAuto)
+        btnLanguage = view.findViewById(R.id.btnLanguage)
         btnEnter = view.findViewById(R.id.btnEnter)
         btnDel = view.findViewById(R.id.btnDel)
-        btnLang1 = view.findViewById(R.id.btnLang1)
-        btnLang2 = view.findViewById(R.id.btnLang2)
         processingBar = view.findViewById(R.id.processing_bar)
         tvStatus = view.findViewById(R.id.tv_status)
-        layoutButtons = view.findViewById(R.id.layout_buttons)
 
         wireButtons()
         refreshBar()
@@ -142,9 +134,13 @@ class MurrscribeInputMethodService : InputMethodService() {
 
     private fun wireButtons() {
         btnRecord.setOnTouchListener { _, event ->
+            val auto = appGraph().imeAutoMode
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    if (transcribing) {
+                    if (auto) {
+                        // In auto mode the top-row mic is the Stop button.
+                        if (recordingJob?.isActive == true) stopAndTranscribe()
+                    } else if (transcribing) {
                         showStatus("Please wait…")
                     } else if (checkRecordPermission()) {
                         vibrate()
@@ -154,8 +150,10 @@ class MurrscribeInputMethodService : InputMethodService() {
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    setRecordTint(recording = false)
-                    if (recordingJob?.isActive == true) stopAndTranscribe()
+                    if (!auto) {
+                        setRecordTint(recording = false)
+                        if (recordingJob?.isActive == true) stopAndTranscribe()
+                    }
                     true
                 }
                 else -> false
@@ -167,15 +165,6 @@ class MurrscribeInputMethodService : InputMethodService() {
             switchToPreviousInputMethod()
         }
 
-        btnStop.setOnClickListener {
-            if (recordingJob?.isActive == true) stopAndTranscribe()
-        }
-
-        btnTranslate.setOnClickListener {
-            translate = !translate
-            refreshBar()
-        }
-
         btnModeAuto.setOnClickListener {
             val graph = appGraph()
             graph.imeAutoMode = !graph.imeAutoMode
@@ -185,13 +174,8 @@ class MurrscribeInputMethodService : InputMethodService() {
             switchToPreviousInputMethod()
         }
 
-        btnLang1.setOnClickListener {
-            appGraph().imeActiveSlot = 1
-            refreshBar()
-        }
-        btnLang2.setOnClickListener {
-            appGraph().imeActiveSlot = 2
-            refreshBar()
+        btnLanguage.setOnClickListener { anchor ->
+            showLanguagePicker(anchor)
         }
 
         btnEnter.setOnClickListener {
@@ -239,31 +223,74 @@ class MurrscribeInputMethodService : InputMethodService() {
         })
     }
 
+    /** Language picker: every language your installed packs already cover. */
+    private fun showLanguagePicker(anchor: View) {
+        val graph = appGraph()
+        val installed = com.murrscribe.core.DefaultCatalog.packs
+            .filter { graph.isPackInstalled(it) }
+        val languages = buildList {
+            installed.forEach { pack ->
+                pack.languages.filter { !it.equals("auto", true) }.forEach { add(it.lowercase()) }
+            }
+            if (isEmpty()) {
+                add(graph.selectedLanguage)
+                // Still offer the default pack's languages so the user can
+                // pre-pick before downloading it.
+                com.murrscribe.core.DefaultCatalog.byId(
+                    com.murrscribe.core.DefaultCatalog.DEFAULT_PACK_ID,
+                )?.languages?.forEach { add(it.lowercase()) }
+            }
+        }.distinct()
+
+        val popup = PopupMenu(this, anchor)
+        languages.forEachIndexed { index, code ->
+            val label = try {
+                Locale.forLanguageTag(code).getDisplayLanguage(Locale.ROOT)
+            } catch (e: Exception) {
+                code
+            }
+            val title = if (label.isBlank()) code.uppercase() else "$label (${code.uppercase()})"
+            popup.menu.add(0, index, 0, title)
+        }
+        popup.menu.setGroupCheckable(0, true, true)
+        val currentIndex = languages.indexOfFirst {
+            it.equals(graph.selectedLanguage, ignoreCase = true)
+        }
+        if (currentIndex >= 0) popup.menu.findItem(currentIndex)?.isChecked = true
+        popup.setOnMenuItemClickListener { item ->
+            graph.selectedLanguage = languages[item.itemId]
+            refreshBar()
+            true
+        }
+        popup.show()
+    }
+
     private fun refreshBar() {
         if (!::btnModeAuto.isInitialized) return
         val graph = appGraph()
-        val auto = graph.imeAutoMode
         btnModeAuto.setImageResource(
-            if (auto) R.drawable.ic_auto_on_36dp else R.drawable.ic_auto_off_36dp,
+            if (graph.imeAutoMode) R.drawable.ic_auto_on_36dp else R.drawable.ic_auto_off_36dp,
         )
-        val slot = graph.imeActiveSlot
-        btnLang1.setImageResource(
-            if (slot == 1) R.drawable.ic_counter_1_on_36dp else R.drawable.ic_counter_1_off_36dp,
+        btnLanguage.text = graph.selectedLanguage.uppercase().take(2)
+        updateRecordIcon()
+    }
+
+    private fun updateRecordIcon() {
+        if (!::btnRecord.isInitialized) return
+        val showStop = appGraph().imeAutoMode && recordingJob?.isActive == true
+        btnRecord.icon = ContextCompat.getDrawable(
+            this,
+            if (showStop) R.drawable.ic_stop_recording_36dp else R.drawable.ic_mic_48dp,
         )
-        btnLang2.setImageResource(
-            if (slot == 2) R.drawable.ic_counter_2_on_36dp else R.drawable.ic_counter_2_off_36dp,
-        )
-        btnTranslate.setImageResource(
-            if (translate) R.drawable.ic_english_on_36dp else R.drawable.ic_english_off_36dp,
-        )
-        layoutButtons.visibility = if (auto) View.GONE else View.VISIBLE
-        btnStop.visibility = if (auto) View.VISIBLE else View.GONE
+        btnRecord.contentDescription =
+            if (showStop) "Stop recording" else "Hold to talk"
     }
 
     private fun setRecordTint(recording: Boolean) {
         val colorRes = if (recording) R.color.murrscribe_coral else R.color.murrscribe_primary
         btnRecord.backgroundTintList =
             android.content.res.ColorStateList.valueOf(ContextCompat.getColor(this, colorRes))
+        updateRecordIcon()
     }
 
     private fun showStatus(text: String) {
@@ -351,7 +378,10 @@ class MurrscribeInputMethodService : InputMethodService() {
         monitorJob?.cancel()
         monitorJob = null
         synchronized(captured) { captured.clear() }
-        if (::btnRecord.isInitialized) setRecordTint(recording = false)
+        if (::btnRecord.isInitialized) {
+            setRecordTint(recording = false)
+            updateRecordIcon()
+        }
         if (::processingBar.isInitialized) processingBar.visibility = View.GONE
     }
 
@@ -376,6 +406,7 @@ class MurrscribeInputMethodService : InputMethodService() {
             }
             synchronized(captured) { captured.clear() }
             setRecordTint(recording = false)
+            updateRecordIcon()
             processingBar.isIndeterminate = true
             processingBar.visibility = View.VISIBLE
             try {
@@ -383,7 +414,7 @@ class MurrscribeInputMethodService : InputMethodService() {
                     showStatus("No audio captured — hold the mic and talk")
                     return@launch
                 }
-                val (transcript, _) = graph.transcribeBest(samples, language = null, translate = translate)
+                val (transcript, _) = graph.transcribeBest(samples)
                 val text = transcript.text.trim()
                 if (text.isEmpty()) {
                     showStatus("No speech heard")
@@ -404,6 +435,7 @@ class MurrscribeInputMethodService : InputMethodService() {
                 transcribing = false
                 processingBar.isIndeterminate = false
                 processingBar.visibility = View.GONE
+                updateRecordIcon()
             }
         }
     }

@@ -51,30 +51,15 @@ class AppGraph(private val context: Context) {
             imePrefs.edit().putBoolean("ime_mode_auto", value).apply()
         }
 
-    var imeActiveSlot: Int
-        get() = imePrefs.getInt("ime_active_slot", 1)
-        set(value) {
-            imePrefs.edit().putInt("ime_active_slot", if (value == 2) 2 else 1).apply()
-        }
-
-    fun imeSlotLanguage(slot: Int): String {
-        val key = if (slot == 2) "ime_slot2_language" else "ime_slot1_language"
-        imePrefs.getString(key, null)?.let { return it }
-        // Legacy setup-spinner preference seeds slot 1 on first run.
-        if (slot == 1) prefs.getString("selected_language", null)?.let { return it }
-        return if (slot == 2) "ru" else "en"
-    }
-
-    fun setImeSlotLanguage(slot: Int, language: String) {
-        val key = if (slot == 2) "ime_slot2_language" else "ime_slot1_language"
-        imePrefs.edit().putString(key, language.lowercase()).apply()
-    }
-
-    /** The language dictation uses: the active IME slot's language. */
+    /**
+     * The language dictation uses, as picked by the IME bar's language
+     * picker (or the Setup spinner — same preference). The old 1/2 preset
+     * slots were retired in favour of that single picker (owner call).
+     */
     var selectedLanguage: String
-        get() = imeSlotLanguage(imeActiveSlot)
+        get() = prefs.getString("selected_language", null) ?: "en"
         set(value) {
-            setImeSlotLanguage(imeActiveSlot, value.lowercase())
+            prefs.edit().putString("selected_language", value.lowercase()).apply()
         }
 
     /**
