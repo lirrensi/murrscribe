@@ -624,6 +624,96 @@ Paraformer, Dolphin, Zipformer/TinyASR-Zipformer, NeMo/Parakeet, GigaAM,
 Canary, Cohere) — "as rich as Handy". Streaming-only Sherpa repos excluded
 (adapter is offline-only); FireRed awaits an official Sherpa pack.
 
+**Text-polish mini-model research (owner, 2026-12-30) — RECORDED, BUILD
+LATER.** Owner decision: record the research now, build nothing yet. Full
+multi-agent research (Gemma/Qwen/Ministral/other-2026 families + Android
+runtimes) for Future want 2 (small-model text post-processing: dictation
+cleanup — remove fillers, fix punctuation/casing, *never rewrite meaning or
+switch language*, one-off per dictation).
+
+- **Owner RAM law (2026-12-30, binding):** the polish model should ideally
+  take **≤ ~1 GB RAM resident** (resident RSS during inference, *not*
+  download size). Reason, owner's words paraphrased: at current sizes the
+  risk is **killing the app when recognition runs** (LMK/OOM pressure while
+  ASR + polish + app coexist on the 8 GB Pixel 7a). Design implications
+  recorded with it: **single-model residency** (never ASR pack + polish model
+  resident together — unload ASR before polish, unload polish before next
+  ASR; idle-unload timer), small context cap (1024–2048; KV cache is the
+  hidden RAM), lower quants (Q3_K_M/IQ4_XS) where needed, raw-transcript
+  fallback on any failure/timeout so dictation is never blocked.
+- **Headline finding — newer ≠ better at 2B:** Qwen3.5-2B non-thinking IFEval
+  61.2 (Alibaba's own card) is *below* 2025 Qwen3-1.7B's 68.2, with an
+  official thinking-loop warning; Qwen3.5-0.8B regresses further (52.1).
+  Qwen3.5-4B is the only Qwen3.5 size beating the incumbent on instruction
+  following (~80–82 independent non-think) but fails the RAM law (2.74 GB
+  file, ~6 tok/s on Pixel-8a-class).
+- **Contenders, re-ranked under the ≤1 GB RAM law** (resident figures are
+  published estimates — must be measured on the 7a before any catalog):
+  - *Pass/borderline ≤ ~1 GB:* Gemma 3 1B int4 `.task` 555 MB / GGUF Q4_0
+    722 MB (RSS ~0.93–1.15 GB on S24/Pixel-class; English-skewed officially,
+    RU faithfulness riskiest); Qwen3 0.6B Q4_K_M ~0.40 GB file (fast, but
+    small-model hallucination/instability studies — light cleanup only);
+    K2-Horizon-0.9B GGUF 666 MB (Apache-2.0, IFEval-Q4 72.2, RU documented
+    at family level only — dark horse, unproven per-size); Qwen3.5-0.8B
+    533 MB (fits RAM, rejected on quality/loops). Gemma 3 270M-it (253 MB
+    Q4_K_M) fits easily but is *fine-tune-or-bust*: raw zero-shot will drift;
+    fine-tuned on raw→clean pairs (Google's intended use) remains the
+    long-term v2 idea.
+  - *Borderline >1 GB (needs Q3 quant + ctx≤2048 + residency discipline, may
+    still miss):* Qwen3-1.7B Q4_K_M (1.11 GB file; ~1.3 GB resident Pixel 7,
+    up to ~2 GB with large KV — proven speeds ~11 tok/s on 7a, Apache-2.0);
+    LFM3-1.7B Q4_K_M 1.10 GB (vendor IFEval 96.66/IFBench 73.03, RU explicit
+    in 16-lang support, fastest in class ~9–14 tok/s Pixel; **LFM Open
+    License: free commercial only < $10M/yr revenue** — catalog note forever).
+  - *Fail the RAM law (quality-on-paper only):* Gemma 4 E2B (best paper
+    faithfulness — IFEval 94.6 thinking, MMMLU 67.4, MERA RU 0.40, Apache-2.0
+    ungated — but LiteRT `.litertlm` 2.59 GB peaks ~1.73 GB RAM on S26 and
+    llama.cpp GGUF RSS 4.1–4.6 GB OOM-killed an 8 GB phone in xebench; Mali
+    GPU path corrupts digits/punctuation in LiteRT 0.11–0.13.1 field report —
+    CPU backend only if ever pursued); Qwen3.5-2B/4B, Qwen3-4B-Instruct-2507
+    (IFEval 83.4, 2.50 GB); **Ministral 3 3B-2512** (see below).
+- **Ministral 3 — why not (asked by owner 2026-12-30):** official supported
+  languages are EN/FR/ES/DE/IT/PT/NL/ZH/JA/KO/AR — **no Russian/Ukrainian**
+  (community zero-shot RU translation exists at ~7.4/10, but translation
+  fluency ≠ faithful minimal editing); independent AA IFBench only **26.8%**
+  (exact-instruction adherence is the product here); 3.4B LM + wasted 0.4B
+  vision encoder, Q4_K_M file 2.15 GB / ~2.7 GiB resident at ctx 4096 —
+  fails the RAM law ~2.7×. License is clean Apache-2.0 (2512). Recorded
+  disposition: not a default; possible future *language-scoped optional*
+  catalog pack for its supported languages only, if the RAM law is ever
+  relaxed for a quality tier.
+- **Rejected on the RU gate (no official Russian support):** MiniCPM5-1B/2B,
+  Nemotron 3 Nano 4B, Granite 4.x small, SmolLM3-3B, Ministral 3 (above),
+  Nanbeige4.3-3B, MNN-Pocket-0.3B, LFM2.5-1.2B. License/closed rejects:
+  EXAONE 4.0 1.2B (non-commercial), HyperCLOVAX (gated, no official GGUF),
+  Solar Mini 4.5 / Gemini Nano / Gauss (closed, not embeddable).
+- **Runtime decision recorded:** sherpa-onnx v1.13.8 has *no* LLM/chat API
+  (speech only) and ONNX Runtime GenAI collides on `libonnxruntime.so` —
+  both rejected. Primary: **llama.cpp, pinned own build** from the official
+  Android example (CPU-only, GGUF; arch floors: gemma4 ≥b8637, qwen35
+  ≥b7990, k2-horizon ≥b11454, lfm3 ≥b11960; ~5–15 MB extra APK, no `.so`
+  collision with Sherpa). Fallback lane only if Gemma 4 ever wins a shootout:
+  **LiteRT-LM CPU** with `.litertlm` files (MediaPipe is maintenance-only;
+  do not start new work on it).
+- **Faithfulness guardrails (mandatory, from research):** non-thinking mode
+  verified in the *actual* build (Qwen3.5 needs `enable_thinking:false`,
+  ignored flag = latency + English reasoning bleed into RU); temperature
+  0–0.3 (never vendor defaults — presence_penalty risks language mixing);
+  output-only prompt with 2–3 few-shot examples per language ("return only
+  the cleaned text, same language, preserve every word/number/name");
+  post-check length ratio ~0.7–1.15 + digit preservation; hard token cap +
+  watchdog + **fallback to raw transcript** on any anomaly. Vendor IFEval
+  numbers are protocol-inconsistent across labs — no crown by IFEval alone.
+- **Deferred shootout design (owner: build later):** fixed EN+RU fixture set
+  (fillers/disfluency, self-corrections, numbers/dates, RU discourse markers
+  ну/вот/короче, RU with embedded English names/terms, questions/imperatives
+  that must be *edited not answered*), scored on verbatim preservation,
+  language-switch rate, preamble/loop rate, cold+warm latency at
+  30/100/300 output tokens, and peak RSS *with the ≤1 GB law as a hard gate*.
+  Initial lanes when built: llama.cpp (Qwen3-0.6B, Gemma 3 1B QAT, K2-0.9B,
+  + borderline Qwen3-1.7B/LFM3-1.7B at reduced quant/ctx) measured on the
+  owner's Pixel 7a; Gemma 4 E2B LiteRT lane only if the RAM law is revisited.
+
 ## References
 
 - HumType: <https://github.com/murdawkmedia/HumType> (Android, floating mic +
@@ -664,6 +754,10 @@ Canary, Cohere) — "as rich as Handy". Streaming-only Sherpa repos excluded
   Bluetooth-mic routing, zh simplified conversion, backtrack rules
 - Remote-engine settings UI (endpoint/key/model); small-model text
   post-processing stage (future want 2, §6) — local ONNX or user endpoint
+- Text-polish mini-model shootout **deferred 2026-12-30 (owner: record
+  research, build later)** — ≤1 GB RAM law, candidate re-ranking, runtime
+  decision (llama.cpp primary), Ministral-3 disposition, and fixture design
+  recorded in §8 "Text-polish mini-model research"
 - Signed/monotonic catalog index (current: unsigned HTTPS raw + validation);
   WorkManager downloads; quota/eviction for downloaded packs
 - Separate engine process spike (single-process v1 accepted; crash data decides)
