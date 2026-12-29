@@ -1,5 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="float_tap_field_first">Tap your text field first</string>
+    <string name="float_not_this_field">Not in this field</string>
+    <string name="float_one_moment">One moment</string>
+    <string name="float_a11y_off">Accessibility is off.</string>
+    <string name="float_field_closed">The text field closed.</string>
+    <string name="float_no_active_field">No text field was active.</string>
+    <string name="float_field_wont_accept">This field wouldn\'t accept text.</string>
+    <string name="float_inserted">Inserted. Nothing was sent.</string>
+    <string name="float_cancelled">Cancelled</string>
+    <string name="float_mic_failed">Microphone failed to start</string>
+    <string name="float_no_audio">No audio captured</string>
+    <string name="float_engine_not_wired">Dictation engine not wired by app</string>
+    <string name="float_no_speech">No speech heard</string>
+    <string name="float_error">Error: %1$s</string>
     <string name="floating_accessibility_label">Murrscribe floating mic</string>
     <string name="floating_accessibility_description">Shows Murrscribe\'s floating microphone button beside your keyboard, notices which text field is focused, and inserts dictated text there. It only looks at the focused field to decide where text goes; your voice and words stay on this phone.</string>
 </resources>

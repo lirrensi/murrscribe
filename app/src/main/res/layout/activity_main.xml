@@ -31,7 +31,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Dictation, two ways — the Murrscribe keyboard voice bar, or the floating mic over any app. Everything runs offline on your phone."
+                android:text="@string/main_tagline"
                 android:textColor="@color/murrscribe_on_surface_variant"
                 android:textSize="15sp" />
 
@@ -57,7 +57,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:letterSpacing="0.08"
-                        android:text="CURRENT MODEL"
+                        android:text="@string/main_current_model"
                         android:textColor="@color/murrscribe_on_surface_variant"
                         android:textSize="12sp"
                         android:textStyle="bold" />
@@ -77,7 +77,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="3dp"
-                        android:text="Tap to choose or download a pack."
+                        android:text="@string/main_model_tap_hint"
                         android:textColor="@color/murrscribe_on_surface_variant"
                         android:textSize="13sp" />
                 </LinearLayout>
@@ -88,7 +88,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="26dp"
                 android:letterSpacing="0.08"
-                android:text="SET UP"
+                android:text="@string/main_section_setup"
                 android:textColor="@color/murrscribe_on_surface_variant"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -129,7 +129,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Settings"
+                                android:text="@string/main_settings"
                                 android:textColor="@color/murrscribe_on_surface"
                                 android:textSize="16sp" />
 
@@ -179,7 +179,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Microphone"
+                                android:text="@string/main_microphone"
                                 android:textColor="@color/murrscribe_on_surface"
                                 android:textSize="16sp" />
 
@@ -229,7 +229,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Murrscribe keyboard"
+                                android:text="@string/main_keyboard"
                                 android:textColor="@color/murrscribe_on_surface"
                                 android:textSize="16sp" />
 
@@ -279,7 +279,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Floating mic"
+                                android:text="@string/main_floating_mic"
                                 android:textColor="@color/murrscribe_on_surface"
                                 android:textSize="16sp" />
 
@@ -329,7 +329,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Floating overlay"
+                                android:text="@string/main_overlay"
                                 android:textColor="@color/murrscribe_on_surface"
                                 android:textSize="16sp" />
 
@@ -358,7 +358,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="26dp"
                 android:letterSpacing="0.08"
-                android:text="DIAGNOSTICS"
+                android:text="@string/main_diagnostics"
                 android:textColor="@color/murrscribe_on_surface_variant"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -369,7 +369,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:fontFamily="monospace"
-                android:text="Starting…"
+                android:text="@string/main_starting"
                 android:textColor="@color/murrscribe_on_surface_variant"
                 android:textSize="12sp" />
 
@@ -388,7 +388,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="Run fake-engine smoke test"
+                android:text="@string/main_fake_test"
                 android:textAllCaps="false" />
         </LinearLayout>
     </ScrollView>

@@ -1,9 +1,8 @@
 # Murrscribe architecture
 
-Status: **skeleton as built 2026-12-29** — module organization is real and
-compiling; several adapters are honest stubs pending spikes (Sherpa AAR,
-floating-mic FGS). Owner decisions and swarm evidence:
-[`EXPANSION_WISHLIST.md`](EXPANSION_WISHLIST.md).
+Status: **built and device-tested 2026-12-29** (Pixel 7a) — both doors,
+74-pack catalog, Git-index refresh, settings, and detectors are real;
+remaining spikes/backlog in [`EXPANSION_WISHLIST.md`](EXPANSION_WISHLIST.md).
 
 ## Shape
 
@@ -11,45 +10,70 @@ Two front doors, one brain, one pipeline, interchangeable sinks:
 
 ```
 ┌─ IME voice-bar service ──────┐
-├─ Floating mic + A11y ────────┤→ DictationCoordinator → AudioSource
-└─ Main/Setup/Settings ────────┘            │
-                                engine adapters: tinyasr (default),
-                                sherpa-onnx, remote, fake
-                                            │ Transcript (app-owned type)
-                                TextPipeline (Kotlin rules → future small model)
-                                            │
-                        IME commitText  |  Accessibility commit/paste/copy
+├─ Floating mic + A11y ────────┤→ AppGraph.transcribeBest (rescue chain)
+└─ Main/Setup/Settings ────────┘     • selected pack → other installed packs
+                                     • empty-on-speech → trimmed+gain retry (VAD profile)
+                                     • fake engine only if nothing usable
+        language pre-stage (Settings):
+          off | Telegram multi-lang auto-switch (native, tinyasr packs)
+              | Sherpa SLID (installed multilingual Whisper pack)
+                                     │
+              engine adapters: tinyasr (default), sherpa-onnx, remote, fake
+                                     │ Transcript (text + detected language + words)
+              DictationCoordinator → TextPostProcessor (Kotlin rules, raw fallback)
+                                     │
+              IME commitText | Accessibility commit → verified paste → Insert/Copy offer
 ```
+
+Catalog dataflow: `DefaultCatalog` (bundled Kotlin) ⇄ `catalog.json`
+(generated, Git-hosted) → `RemoteCatalog.fetch` (validate-all → cache →
+`AppGraph.catalogPacks`) → Setup UI (family sections) → `PackInstaller`
+(per-file SHA-256/size verify → gunzip → atomic rename → `.ready` marker).
 
 ## Modules
 
-- `:core` — pure Kotlin contracts (`AsrEngine`, `AsrSession`, `Transcript`,
-  `LoadRequest`, `ModelDescriptor`), ports (`AudioSource`, `TextSink`,
-  `LanguageDetector`, `TextPostProcessor`), and `DictationCoordinator`
-  (one active session, raw-transcript fallback if post-processing fails).
-- `:audio` — Android `AudioRecord` implementation of `AudioSource`
-  (16 kHz mono PCM16, `VOICE_RECOGNITION`; no VAD in v1 — endpointing sits
-  behind the seam).
+- `:core` — pure Kotlin: `AsrEngine`/`AsrSession`, `Transcript`,
+  `LoadRequest`, `ModelDescriptor` (incl. `section`), `DictationCoordinator`
+  (one active session; post-processor failure falls back to raw wording;
+  engine-detected language wins for language-gated rules), ports
+  (`AudioSource`, `TextSink`, `LanguageDetector`, `TextPostProcessor`).
+- `:audio` — `AudioRecord` 16 kHz mono PCM16 (`VOICE_RECOGNITION`),
+  pre-created recorder for instant starts; cancellation-safe; loud failures.
 - `:engine-tinyasr` — default engine. Kotlin `TinyAsr`
-  (`com.murrscribe.asr.TinyAsr`, FQCN-bound JNI) + `TinyAsrEngine` adapter;
-  prebuilt arm64 `libtinyasr.so`, rebuilt by `scripts/build_tinyasr.ps1`.
-- `:engine-sherpa` — stub pending pinned-AAR spike (see its README).
-  Invariants when built: vendored checksum-pinned AAR only; **never** add
-  regular `onnxruntime-android` (Sherpa ships `libonnxruntime.so`).
-- `:engine-remote` — placeholder for cloud engines behind the same contract.
+  (`com.murrscribe.asr.TinyAsr`, FQCN-bound JNI — rename = relink) +
+  adapter. `transcribe()` accepts one language *or* a comma list
+  (multi-language auto-switch; winner read back after the passes).
+  Prebuilt arm64 `libtinyasr.so` (upstream `5144cc9`, TZF7), rebuilt by
+  `scripts/build_tinyasr.ps1`.
+- `:engine-sherpa` — real adapter over pinned Sherpa-ONNX AAR v1.13.8
+  (`scripts/fetch-sherpa.ps1`; **never** add `onnxruntime-android` — Sherpa
+  ships `libonnxruntime.so`). One config per Sherpa family (transducer,
+  whisper, moonshine, sensevoice, paraformer, nemo-CTC, zipformerctc,
+  canary, cohere, firered-ready, dolphin); pack discovery by filename with
+  int8 preference; native work confined to `Dispatchers.Default`; explicit
+  `release()`. `SherpaLanguageDetector` adds SLID on the same AAR.
+- `:engine-remote` — OpenAI-compatible multipart ASR adapter (endpoint/key/
+  model/language configurable in code; no settings UI yet).
 - `:engine-fake` — deterministic engine for tests/previews.
 - `:text-rules` — Kotlin post-processing: personal dictionary (longest
-  whole-phrase, case-insensitive) + language-gated hesitation removal.
-  Rules are language-scoped steps; English rules never apply to other
-  languages.
-- `:model-manager` — SHA-256 verify + atomic (tmp+rename) installs.
-  Download scheduling (WorkManager, resumable HTTPS) joins in `:app` later.
-- `:feature-floating` — placeholder for the floating-mic/Accessibility door
-  (see its README; gated on the mic-FGS spike).
-- `:app` — entry points and wiring: `MurrscribeApplication`/`AppGraph`
-  (manual DI), `MainActivity`, `MurrscribeInputMethodService` (hold-to-talk
-  voice bar). Models dir intentionally matches the previous app
-  (`getExternalFilesDir`) so existing downloads survive an update.
+  whole-phrase, case-insensitive) + language-gated English hesitation
+  removal. English rules never spray onto other languages.
+- `:model-manager` — SHA-256 verify, resumable ranged downloads, gunzip,
+  atomic installs.
+- `:feature-floating` — HumType-ported door (MIT, notice kept): 60dp bubble
+  (`MicView`/`WaveView`), `GestureMachine` (tap-toggle / stubborn hold with
+  80dp cancel pull / pre-hold bubble drag), `DestinationGuard`, edge
+  pin/snap/clamp, fake-IME `TrackingMethod`, snapshot-bound insertion with
+  async landing verification (poll hash → paste fallback → Insert/Copy),
+  mic-FGS `FloatingCaptureService`. Door settings (quiet-stop, auto-insert)
+  arrive via `FloatingHost` statics synced from `AppGraph`.
+- `:app` — wiring & UI: `MurrscribeApplication`/`AppGraph` (manual DI),
+  Main (home + live door states), Setup (language-indexed catalog by family
+  section, Git-index refresh), Settings (detector, VAD sensitivity, silence
+  rules, floating/writing/appearance), IME voice-bar service.
+  Settings persist in `murrscribe_settings` SharedPreferences.
+  UI strings are resources in en + 5 UN locales (+ feature module strings);
+  `supportsRtl=true`.
 
 ## Adding a custom engine (the expandability goal)
 
@@ -60,12 +84,14 @@ Two front doors, one brain, one pipeline, interchangeable sinks:
    Buffer audio as 16 kHz mono PCM16 in `push()`; return an app-owned
    `Transcript` from `finish()`; confine native calls to one owned thread.
 3. Register the adapter in `AppGraph`; add its packs to the catalog as
-   `ModelDescriptor`s (family/shape, files with size+SHA-256+URL,
-   languages, `minRamMb`, licence). Models are downloaded to model storage,
-   never added to the APK.
+   `ModelDescriptors` (family/shape, files with size+SHA-256+URL,
+   languages, `minRamMb`, licence, `section`). Regenerate the Git index
+   (`scripts/gen_catalog_index.py`). Models download to model storage,
+   never into the APK.
 4. Doors, coordinator, text pipeline, and sinks need no changes.
 
-Same pattern for a custom `LanguageDetector` (pluggable LID pre-stage) or
+Same pattern for a custom `LanguageDetector` (pluggable LID pre-stage —
+two are already wired: Telegram multi-lang + Sherpa SLID) or
 `TextPostProcessor` (local small model on the shared ONNX stack, or a
 user-configured remote endpoint with prompt/model/parameters): implement
 the `:core` port, register it in `AppGraph`, keep raw-transcript fallback.
@@ -76,7 +102,14 @@ the `:core` port, register it in `AppGraph`, keep raw-transcript fallback.
 - Native code ships in the APK; only model *weights/data* download
   (Android 10+ W^X forbids loading downloaded `.so`s).
 - Raw transcript is always preserved; post-processing can only improve
-  wording, never lose it. Microphone closes before recognition where the
-  engine allows it.
+  wording, never lose it. The microphone closes before recognition starts.
 - Model files are verified (size + SHA-256) before any recognizer is
-  constructed from them; installs are atomic.
+  constructed from them; installs are atomic; a pack without `.ready` plus
+  all files present does not count as installed.
+- The remote catalog index is applied all-or-nothing: one malformed entry
+  rejects the whole fetch and the cached/bundled catalog stays in force.
+- Insertion is single-spend per target snapshot (DestinationGuard) and
+  *verified* — issued ≠ landed (async commits are polled before any
+  paste fallback, so text never doubles).
+- Detection/settings failures degrade to the user's picked language and
+  prior behaviour — never to silence.

@@ -65,7 +65,7 @@ class FloatingCaptureService : Service() {
                 FloatingHost.isProcessing = false
                 FloatingHost.cancelSession()
                 FloatingHost.showState(FloatingUiState.Idle)
-                FloatingHost.showStatus("Cancelled")
+                FloatingHost.showStatus(getString(R.string.float_cancelled))
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -107,7 +107,7 @@ class FloatingCaptureService : Service() {
                 if (captureJob === thisJob && !FloatingHost.isProcessing) {
                     FloatingHost.isCapturing = false
                     FloatingHost.showState(FloatingUiState.Idle)
-                    FloatingHost.showStatus("Microphone failed to start")
+                    FloatingHost.showStatus(getString(R.string.float_mic_failed))
                 }
             } finally {
                 // Spontaneous capture death (not via STOP, which routes
@@ -179,11 +179,11 @@ class FloatingCaptureService : Service() {
                     "samples=${samples.size} durationMs=${samples.size * 1000 / 16_000}",
                 )
                 if (samples.isEmpty()) {
-                    FloatingHost.showStatus("No audio captured")
+                    FloatingHost.showStatus(getString(R.string.float_no_audio))
                 } else {
                     val transcriber = FloatingHost.transcriber
                     if (transcriber == null) {
-                        FloatingHost.showStatus("Dictation engine not wired by app")
+                        FloatingHost.showStatus(getString(R.string.float_engine_not_wired))
                     } else {
                         // No "Transcribing…" note either (the Working arc is the
                         // indicator): a say() note lives 4 s and reads as stuck.
@@ -195,7 +195,7 @@ class FloatingCaptureService : Service() {
                                 "${SystemClock.uptimeMillis() - transcribeStartedAt}ms",
                         )
                         if (text.isBlank()) {
-                            FloatingHost.showStatus("No speech heard")
+                            FloatingHost.showStatus(getString(R.string.float_no_speech))
                         } else {
                             // Auto-insert is the default: commit at the cursor
                             // in the bound field. Only when that fails does
@@ -214,10 +214,10 @@ class FloatingCaptureService : Service() {
                 }
             } catch (e: CancellationException) {
                 Log.d(TAG, "transcribe cancelled")
-                FloatingHost.showStatus("Cancelled")
+                FloatingHost.showStatus(getString(R.string.float_cancelled))
             } catch (e: Exception) {
                 Log.e(TAG, "transcribe failed", e)
-                FloatingHost.showStatus("Error: ${e.message}")
+                FloatingHost.showStatus(getString(R.string.float_error, e.message))
             } finally {
                 // EVERY exit path (incl. cancellation before the inner try)
                 // returns the bubble to Idle — a stuck Processing state was

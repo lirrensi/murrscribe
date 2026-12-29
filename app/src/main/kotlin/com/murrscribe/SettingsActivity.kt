@@ -53,19 +53,16 @@ class SettingsActivity : AppCompatActivity() {
             .setNavigationOnClickListener { finish() }
         val graph = appGraph()
 
-        intro(
-            "Everything here applies immediately and stays on this phone. " +
-                "Model packs and the Git index live in Model setup.",
-        )
+        intro(getString(R.string.settings_intro))
 
         // ------------------------------------------------ language detection
-        section("LANGUAGE DETECTION")
+        section(getString(R.string.sec_detection))
         val detectionCard = card()
         val detectorGroup = mutableListOf<Triple<View, MaterialRadioButton, String>>()
         switchRow(
             detectionCard,
-            "Detect spoken language",
-            "Off = always use the language you picked (keyboard picker / Model setup).",
+            getString(R.string.set_detect),
+            getString(R.string.set_detect_sub),
             graph.lidEnabled,
         ) { on ->
             graph.lidEnabled = on
@@ -77,8 +74,8 @@ class SettingsActivity : AppCompatActivity() {
         }
         divider(detectionCard)
         val telegram = radioRow(
-            detectionCard, "Telegram auto-switch (default)",
-            "Telegram tinyasr tries every language in its pack and keeps the surest match.",
+            detectionCard, getString(R.string.set_det_telegram),
+            getString(R.string.set_det_telegram_sub),
             graph.lidMode == "telegram", graph.lidEnabled,
         ) {
             graph.lidMode = "telegram"
@@ -87,8 +84,8 @@ class SettingsActivity : AppCompatActivity() {
         detectorGroup += Triple(telegram.first, telegram.second, "telegram")
         divider(detectionCard)
         val sherpa = radioRow(
-            detectionCard, "Sherpa Whisper LID",
-            "Sherpa-ONNX identifies the language first, using an installed multilingual Whisper pack (tiny recommended).",
+            detectionCard, getString(R.string.set_det_sherpa),
+            getString(R.string.set_det_sherpa_sub),
             graph.lidMode == "sherpa", graph.lidEnabled,
         ) {
             graph.lidMode = "sherpa"
@@ -96,64 +93,56 @@ class SettingsActivity : AppCompatActivity() {
         }
         detectorGroup += Triple(sherpa.first, sherpa.second, "sherpa")
         radioGroups += RadioGroup(detectorGroup.toMutableList())
-        hint(
-            detectionCard,
-            "Detection chooses the language per dictation; your picked language stays the fallback. " +
-                "A dedicated Telegram TinyLID model needs a newer native library — it is not in this build yet.",
-        )
+        hint(detectionCard, getString(R.string.set_det_hint))
 
         // ------------------------------------------------ voice activity
-        section("VOICE ACTIVITY")
+        section(getString(R.string.sec_vad))
         val vadCard = card()
         radioGroup(
             vadCard,
             listOf(
-                Triple("low", "Low", "Stricter — fewer false starts from background noise."),
-                Triple("normal", "Normal", "Balanced (recommended)."),
-                Triple("high", "High", "Catches quiet and very short speech; may trigger on noise."),
+                Triple("low", getString(R.string.vad_low), getString(R.string.vad_low_sub)),
+                Triple("normal", getString(R.string.vad_normal), getString(R.string.vad_normal_sub)),
+                Triple("high", getString(R.string.vad_high), getString(R.string.vad_high_sub)),
             ),
             { graph.vadSensitivity },
         ) { graph.vadSensitivity = it }
-        hint(
-            vadCard,
-            "Tunes our short-utterance rescue. Telegram packs carry their own Silero VAD thresholds baked in — " +
-                "this setting cannot change those, it changes how hard we retry when the first pass hears nothing.",
-        )
+        hint(vadCard, getString(R.string.vad_hint))
 
         // ------------------------------------------------ recording
-        section("RECORDING")
+        section(getString(R.string.sec_recording))
         val recCard = card()
-        textIn(recCard, "Keyboard silence auto-stop", bold = true)
+        textIn(recCard, getString(R.string.set_kbd_silence), bold = true)
         radioGroup(
             recCard,
             listOf(
-                Triple("0", "Off", "Auto mode waits for your tap to stop."),
-                Triple("900", "0.9 seconds", "Current default pace."),
-                Triple("1500", "1.5 seconds", "Room to pause mid-sentence."),
-                Triple("3000", "3 seconds", "Long pauses between thoughts."),
+                Triple("0", getString(R.string.sil_off), getString(R.string.sil_off_sub)),
+                Triple("900", getString(R.string.sil_09), getString(R.string.sil_09_sub)),
+                Triple("1500", getString(R.string.sil_15), getString(R.string.sil_15_sub)),
+                Triple("3000", getString(R.string.sil_3), getString(R.string.sil_3_sub)),
             ),
             { graph.silenceAutoStopMs.toString() },
         ) { graph.silenceAutoStopMs = it.toInt() }
         divider(recCard)
-        textIn(recCard, "Floating mic quiet stop", bold = true)
+        textIn(recCard, getString(R.string.set_float_quiet), bold = true)
         radioGroup(
             recCard,
             listOf(
-                Triple("0", "Off", "Tap the bubble to stop (default)."),
-                Triple("3000", "3 seconds", "Finishes without a second tap."),
-                Triple("6000", "6 seconds", "Longer thinking pauses."),
+                Triple("0", getString(R.string.sil_off), getString(R.string.fq_off_sub)),
+                Triple("3000", getString(R.string.sil_3), getString(R.string.fq_3_sub)),
+                Triple("6000", getString(R.string.fq_6), getString(R.string.fq_6_sub)),
             ),
             { graph.floatingQuietStopMs.toString() },
         ) { graph.floatingQuietStopMs = it.toInt() }
         graph.syncFloatingSettings()
 
         // ------------------------------------------------ floating mic
-        section("FLOATING MIC")
+        section(getString(R.string.sec_floating))
         val floatCard = card()
         switchRow(
             floatCard,
-            "Auto-insert at cursor",
-            "On (default): text lands in the focused field. Off: the bubble offers Insert/Copy instead.",
+            getString(R.string.set_autoinsert),
+            getString(R.string.set_autoinsert_sub),
             graph.floatingAutoInsert,
         ) { on ->
             graph.floatingAutoInsert = on
@@ -161,24 +150,24 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         // ------------------------------------------------ writing
-        section("WRITING")
+        section(getString(R.string.sec_writing))
         val writingCard = card()
         switchRow(
             writingCard,
-            "Clean up speech",
-            "Removes English hesitations like “um”. Language-gated; raw wording is kept otherwise.",
+            getString(R.string.set_cleanup),
+            getString(R.string.set_cleanup_sub),
             graph.cleanupEnabled,
         ) { graph.cleanupEnabled = it }
 
         // ------------------------------------------------ appearance
-        section("APPEARANCE")
+        section(getString(R.string.sec_appearance))
         val themeCard = card()
         radioGroup(
             themeCard,
             listOf(
-                Triple("system", "System", "Follows Android day/night."),
-                Triple("light", "Light", "Always light."),
-                Triple("dark", "Dark", "Always dark."),
+                Triple("system", getString(R.string.theme_system), getString(R.string.theme_system_sub)),
+                Triple("light", getString(R.string.theme_light), getString(R.string.theme_light_sub)),
+                Triple("dark", getString(R.string.theme_dark), getString(R.string.theme_dark_sub)),
             ),
             { graph.themeMode },
         ) { mode ->
@@ -193,7 +182,7 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         // ------------------------------------------------ models & system
-        section("MODELS & SYSTEM")
+        section(getString(R.string.sec_system))
         val sysCard = card()
         var first = true
         fun link(title: String, sub: String, action: () -> Unit) {
@@ -201,16 +190,16 @@ class SettingsActivity : AppCompatActivity() {
             first = false
             linkRow(sysCard, title, sub, action)
         }
-        link("Model setup & index", "Download packs; update the catalog index from Git.") {
+        link(getString(R.string.link_model_setup), getString(R.string.link_model_setup_sub)) {
             startActivity(Intent(this, SetupActivity::class.java))
         }
-        link("Android keyboard settings", "Enable or select the Murrscribe keyboard.") {
+        link(getString(R.string.link_kbd), getString(R.string.link_kbd_sub)) {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         }
-        link("Accessibility settings", "Enable the floating mic service.") {
+        link(getString(R.string.link_a11y), getString(R.string.link_a11y_sub)) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
-        link("Overlay permission", "Let the floating bubble draw over other apps.") {
+        link(getString(R.string.link_overlay), getString(R.string.link_overlay_sub)) {
             startActivity(
                 Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,

@@ -235,11 +235,11 @@ class MurrscribeAccessibilityService : AccessibilityService() {
      * is kept and the bubble offers Insert/Copy.
      */
     fun deliverAuto(text: String, generation: Long): Boolean {
-        problem = "Accessibility is off."
+        problem = getString(R.string.float_a11y_off)
         val requested = try {
             requestInsert(generation, text)
         } catch (e: RuntimeException) {
-            problem = "The text field closed."
+            problem = getString(R.string.float_field_closed)
             false
         }
         if (requested) {
@@ -275,7 +275,7 @@ class MurrscribeAccessibilityService : AccessibilityService() {
             null
         }
         if (current == null || connection == null) {
-            problem = "No text field was active."
+            problem = getString(R.string.float_no_active_field)
             return false
         }
         if (!guard.claimCommit(generation, current)) {
@@ -303,7 +303,7 @@ class MurrscribeAccessibilityService : AccessibilityService() {
             // nothing is replaced.
             connection.commitText(toCommit, 1, null)
         } catch (e: RuntimeException) {
-            problem = "The text field closed."
+            problem = getString(R.string.float_field_closed)
             return false
         }
         // commitText is fire-and-forget AND asynchronous: the target app
@@ -319,7 +319,7 @@ class MurrscribeAccessibilityService : AccessibilityService() {
             "commitText no-op after ${COMMIT_VERIFY_MS}ms grace; trying ACTION_PASTE fallback",
         )
         if (!copySensitive(toCommit)) {
-            problem = "This field wouldn't accept text."
+            problem = getString(R.string.float_field_wont_accept)
             return false
         }
         val pasted = focusedInputNode()?.performAction(
@@ -330,7 +330,7 @@ class MurrscribeAccessibilityService : AccessibilityService() {
             return true
         }
         Log.d(TAG, "paste performed=$pasted but no hash change")
-        problem = "This field wouldn't accept text."
+        problem = getString(R.string.float_field_wont_accept)
         return false
     }
 
@@ -364,13 +364,13 @@ class MurrscribeAccessibilityService : AccessibilityService() {
         val requested = try {
             requestInsert(generation, text)
         } catch (e: RuntimeException) {
-            problem = "The text field closed."
+            problem = getString(R.string.float_field_closed)
             false
         }
         if (requested) {
             undelivered = false
             lastText = null
-            say("Inserted. Nothing was sent.")
+            say(getString(R.string.float_inserted))
         }
         refresh()
         return requested

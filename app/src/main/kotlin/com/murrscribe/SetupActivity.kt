@@ -99,11 +99,11 @@ class SetupActivity : AppCompatActivity() {
      */
     private fun fetchIndex(manual: Boolean) {
         if (downloadJob?.isActive == true) {
-            if (manual) statusLine.text = "Wait for the current download to finish first."
+            if (manual) statusLine.text = getString(R.string.setup_status_wait_download)
             return
         }
         scope.launch {
-            if (manual) statusLine.text = "Refreshing model index from Git…"
+            if (manual) statusLine.text = getString(R.string.setup_status_refreshing)
             try {
                 val packs = RemoteCatalog.fetch(this@SetupActivity)
                 val changed = appGraph().applyRemoteCatalog(packs)
@@ -111,9 +111,9 @@ class SetupActivity : AppCompatActivity() {
                 if (changed) {
                     rebuildCatalog()
                     statusLine.text =
-                        "Model index updated from Git — ${packs.size} packs available below."
+                        getString(R.string.setup_status_index_updated, packs.size)
                 } else if (manual) {
-                    statusLine.text = "Model index is already up to date (${packs.size} packs)."
+                    statusLine.text = getString(R.string.setup_status_index_current, packs.size)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -121,8 +121,7 @@ class SetupActivity : AppCompatActivity() {
                 Log.d(TAG, "remote index fetch failed: ${e.message}")
                 if (manual) {
                     statusLine.text =
-                        "Could not refresh the model index (${e.message}). " +
-                            "Using the bundled/cached index."
+                        getString(R.string.setup_status_index_failed, e.message)
                 }
             }
         }
@@ -178,7 +177,7 @@ class SetupActivity : AppCompatActivity() {
             setTextColor(onSurface)
         })
         box.addView(TextView(this).apply {
-            text = if (count == 1) "1 pack" else "$count packs"
+            text = resources.getQuantityString(R.plurals.setup_pack_count, count, count)
             textSize = 12f
             setTextColor(onVariant)
             layoutParams = LinearLayout.LayoutParams(
@@ -214,8 +213,7 @@ class SetupActivity : AppCompatActivity() {
         languageField.setOnItemClickListener { _, _, position, _ ->
             graph.selectedLanguage = languages[position]
             statusLine.text =
-                "Spoken language: ${languageLabel(languages[position])}. " +
-                    "Packs covering it are marked below."
+                getString(R.string.setup_status_language, languageLabel(languages[position]))
             refreshAll()
         }
     }
@@ -235,8 +233,8 @@ class SetupActivity : AppCompatActivity() {
         val base = code.substringBefore("-").substringBefore("_").lowercase(Locale.ROOT)
         if (base == "auto") return "Automatic"
         val display = try {
-            Locale.forLanguageTag(base).getDisplayLanguage(Locale.ENGLISH)
-                .replaceFirstChar { it.titlecase(Locale.ENGLISH) }
+            Locale.forLanguageTag(base).getDisplayLanguage(Locale.getDefault())
+                .replaceFirstChar { it.titlecase(Locale.getDefault()) }
         } catch (e: Exception) {
             base
         }
@@ -350,9 +348,9 @@ class SetupActivity : AppCompatActivity() {
                     ).apply { marginStart = dp(4); marginEnd = dp(4) }
                 }
             }
-            val download = rowButton("Download", outlined = false)
-            val use = rowButton("Use", outlined = false)
-            val delete = rowButton("Delete", outlined = true)
+            val download = rowButton(getString(R.string.setup_btn_download), outlined = false)
+            val use = rowButton(getString(R.string.setup_btn_use), outlined = false)
+            val delete = rowButton(getString(R.string.setup_btn_delete), outlined = true)
             buttons.addView(download)
             buttons.addView(use)
             buttons.addView(delete)
@@ -379,7 +377,7 @@ class SetupActivity : AppCompatActivity() {
                     languageField.setText(languageLabel(graph.selectedLanguage), false)
                 }
                 refreshAll()
-                statusLine.text = "${descriptor.displayName} selected for dictation."
+                statusLine.text = getString(R.string.setup_status_selected, descriptor.displayName)
             }
             delete.setOnClickListener {
                 installer.delete(descriptor)
@@ -387,7 +385,7 @@ class SetupActivity : AppCompatActivity() {
                     appGraph().selectedPackId = DefaultCatalog.DEFAULT_PACK_ID
                 }
                 refreshAll()
-                statusLine.text = "${descriptor.displayName} deleted."
+                statusLine.text = getString(R.string.setup_status_deleted, descriptor.displayName)
             }
         }
     }
@@ -414,8 +412,8 @@ class SetupActivity : AppCompatActivity() {
                 installer.install(descriptor) { label, fraction ->
                     runOnUiThread {
                         val pct = fraction?.let { " — ${(it * 100).toInt()}%" } ?: ""
-                        row.progress.text = "Downloading $label$pct"
-                        statusLine.text = "Downloading ${descriptor.displayName}…"
+                        row.progress.text = getString(R.string.setup_downloading_label, label, pct)
+                        statusLine.text = getString(R.string.setup_status_downloading_pack, descriptor.displayName)
                         if (fraction != null) {
                             downloadProgress.isIndeterminate = false
                             downloadProgress.setProgressCompat((fraction * 100).toInt(), true)
@@ -426,12 +424,12 @@ class SetupActivity : AppCompatActivity() {
                 graph.selectedPackId = descriptor.id
                 graph.selectedLanguage = preferredLanguage(descriptor)
                 languageField.setText(languageLabel(graph.selectedLanguage), false)
-                statusLine.text = "Installed and selected: ${descriptor.displayName}"
-                Toast.makeText(this@SetupActivity, "Model installed", Toast.LENGTH_SHORT).show()
+                statusLine.text = getString(R.string.setup_status_installed_selected, descriptor.displayName)
+                Toast.makeText(this@SetupActivity, R.string.setup_toast_installed, Toast.LENGTH_SHORT).show()
             } catch (e: CancellationException) {
-                statusLine.text = "Download cancelled — partial files kept for resume."
+                statusLine.text = getString(R.string.setup_status_cancelled)
             } catch (e: Exception) {
-                statusLine.text = "Download failed: ${e.message}"
+                statusLine.text = getString(R.string.setup_status_failed, e.message)
             } finally {
                 cancelButton.visibility = View.GONE
                 downloadProgress.visibility = View.GONE
@@ -470,19 +468,19 @@ class SetupActivity : AppCompatActivity() {
             // Badge: selection must read at a glance.
             when {
                 selected && installed -> {
-                    row.badge.text = "✓ SELECTED"
+                    row.badge.text = getString(R.string.setup_badge_selected)
                     row.badge.background =
                         ContextCompat.getDrawable(this, R.drawable.chip_selected)
                     row.badge.setTextColor(onPrimary)
                 }
                 installed -> {
-                    row.badge.text = "INSTALLED"
+                    row.badge.text = getString(R.string.setup_badge_installed)
                     row.badge.background =
                         ContextCompat.getDrawable(this, R.drawable.chip_muted)
                     row.badge.setTextColor(onSurface)
                 }
                 else -> {
-                    row.badge.text = "NOT DOWNLOADED"
+                    row.badge.text = getString(R.string.setup_badge_not_downloaded)
                     row.badge.background =
                         ContextCompat.getDrawable(this, R.drawable.chip_muted)
                     row.badge.setTextColor(onVariant)
@@ -505,20 +503,19 @@ class SetupActivity : AppCompatActivity() {
                 append(" • ")
                 append(
                     when (d.engineId) {
-                        "tinyasr" -> "Telegram tinyasr"
-                        "sherpa-onnx" -> "Sherpa-ONNX"
+                        "tinyasr" -> getString(R.string.setup_engine_tinyasr)
+                        "sherpa-onnx" -> getString(R.string.setup_engine_sherpa)
                         else -> d.engineId
                     },
                 )
                 val minRam = d.minRamMb
                 if (minRam != null) {
-                    append(" • needs ~")
                     append(
-                        if (minRam >= 1024) "%.0f GB RAM".format(Locale.US, minRam / 1024.0)
-                        else "$minRam MB RAM",
+                        if (minRam >= 1024) getString(R.string.setup_meta_needs_gb, minRam / 1024.0)
+                        else getString(R.string.setup_meta_needs_mb, minRam),
                     )
                 }
-                if (coversLanguage) append(" • Covers your language ✓")
+                if (coversLanguage) append(getString(R.string.setup_meta_covers))
             }
 
             // Only the buttons that make sense for this state.
@@ -526,10 +523,10 @@ class SetupActivity : AppCompatActivity() {
             row.use.visibility = if (installed) View.VISIBLE else View.GONE
             row.delete.visibility = if (installed) View.VISIBLE else View.GONE
             row.use.isEnabled = !selected
-            row.use.text = if (selected) "✓ Selected" else "Use"
+            row.use.text = getString(if (selected) R.string.setup_btn_selected else R.string.setup_btn_use)
             row.download.isEnabled = true
         }
-        packCount.text = "$installedCount of ${rows.size} downloaded"
+        packCount.text = getString(R.string.setup_count_downloaded, installedCount, rows.size)
     }
 
     override fun onDestroy() {

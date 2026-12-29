@@ -68,7 +68,7 @@ class MainActivity : AppCompatActivity() {
                             .transcribe(shortArrayOf(1, 2, 3), "en")
                     }
                     fakeResult.visibility = android.view.View.VISIBLE
-                    fakeResult.text = "Fake engine: ${transcript.text}"
+                    fakeResult.text = getString(R.string.main_fake_result, transcript.text)
                 }
             }
         refreshStatus()
@@ -82,18 +82,30 @@ class MainActivity : AppCompatActivity() {
     private fun refreshStatus() {
         val graph = appGraph()
 
-        val detection = if (graph.lidEnabled) {
-            "Detection: ${if (graph.lidMode == "sherpa") "Sherpa LID" else "Telegram auto"}"
+        val vadName = getString(
+            when (graph.vadSensitivity) {
+                "low" -> R.string.vad_low
+                "high" -> R.string.vad_high
+                else -> R.string.vad_normal
+            },
+        )
+        findViewById<TextView>(R.id.settingsState).text = if (graph.lidEnabled) {
+            getString(
+                R.string.main_settings_summary_on,
+                getString(
+                    if (graph.lidMode == "sherpa") R.string.main_detector_sherpa
+                    else R.string.main_detector_telegram,
+                ),
+                vadName,
+            )
         } else {
-            "Detection off"
+            getString(R.string.main_settings_summary_off, vadName)
         }
-        findViewById<TextView>(R.id.settingsState).text =
-            "$detection • VAD ${graph.vadSensitivity.replaceFirstChar { it.titlecase() }}"
 
         val micGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         findViewById<TextView>(R.id.micState).text =
-            if (micGranted) "Granted" else "Not granted — tap to allow"
+            if (micGranted) getString(R.string.main_state_mic_granted) else getString(R.string.main_state_mic_not)
 
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
         val oursEnabled = imm.enabledInputMethodList.any { it.packageName == packageName }
@@ -103,9 +115,9 @@ class MainActivity : AppCompatActivity() {
         ).orEmpty()
         val oursSelected = defaultIme.startsWith("$packageName/")
         findViewById<TextView>(R.id.keyboardState).text = when {
-            oursSelected -> "Selected — in your keyboard switcher"
-            oursEnabled -> "Enabled — tap to select Murrscribe"
-            else -> "Not enabled — tap to enable"
+            oursSelected -> getString(R.string.main_state_kbd_selected)
+            oursEnabled -> getString(R.string.main_state_kbd_enabled)
+            else -> getString(R.string.main_state_kbd_not)
         }
 
         val a11yEnabled = Settings.Secure.getString(
@@ -116,33 +128,33 @@ class MainActivity : AppCompatActivity() {
             "com.murrscribe.feature.floating.MurrscribeAccessibilityService",
         )
         findViewById<TextView>(R.id.floatingState).text =
-            if (floatingOn) "On — bubble is showing" else "Off — tap to enable in Accessibility"
+            if (floatingOn) getString(R.string.main_state_float_on) else getString(R.string.main_state_float_off)
 
         findViewById<TextView>(R.id.overlayState).text =
-            if (Settings.canDrawOverlays(this)) "Allowed" else "Not allowed — tap to allow"
+            if (Settings.canDrawOverlays(this)) getString(R.string.main_state_overlay_on) else getString(R.string.main_state_overlay_not)
 
         val selected = graph.selectedPack()
         findViewById<TextView>(R.id.modelSummary).text = selected.displayName
-        findViewById<TextView>(R.id.modelSub).text = buildString {
-            append(if (graph.isPackInstalled(selected)) "Installed" else "Not downloaded yet")
-            append(" • Language: ${languageLabel(graph.selectedLanguage)}")
-            append(" • Tap for model select")
-        }
+        findViewById<TextView>(R.id.modelSub).text = getString(
+            if (graph.isPackInstalled(selected)) R.string.main_model_sub_installed else R.string.main_model_sub_not,
+            languageLabel(graph.selectedLanguage),
+        )
 
-        val tiny = if (graph.tinyModelsPresent()) "present" else "missing"
-        status.text = """
-            tinyasr native: v${TinyAsr.version()} (7 expected)
-            legacy tinyasr pack: $tiny
-            models: ${graph.modelsDir().absolutePath}
-            Sherpa-ONNX: ${if (graph.sherpaEngine.isAvailable) "ready" else "unavailable"}
-        """.trimIndent()
+        val tiny = getString(if (graph.tinyModelsPresent()) R.string.main_diag_present else R.string.main_diag_missing)
+        status.text = getString(
+            R.string.main_diagnostics_body,
+            TinyAsr.version(),
+            tiny,
+            graph.modelsDir().absolutePath,
+            getString(if (graph.sherpaEngine.isAvailable) R.string.main_diag_ready else R.string.main_diag_unavailable),
+        )
     }
 
     private fun languageLabel(code: String): String {
         val base = code.substringBefore("-").substringBefore("_")
         val display = try {
-            Locale.forLanguageTag(base).getDisplayLanguage(Locale.ENGLISH)
-                .replaceFirstChar { it.titlecase(Locale.ENGLISH) }
+            Locale.forLanguageTag(base).getDisplayLanguage(Locale.getDefault())
+                .replaceFirstChar { it.titlecase(Locale.getDefault()) }
         } catch (e: Exception) {
             base
         }

@@ -13,7 +13,7 @@
         android:layout_height="wrap_content"
         android:background="@color/murrscribe_surface"
         app:navigationIcon="@drawable/ic_arrow_back_24"
-        app:title="Model setup"
+        app:title="@string/setup_title"
         app:titleTextColor="@color/murrscribe_on_surface" />
 
     <ScrollView
@@ -33,7 +33,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Choose your spoken language, then download a pack that covers it. Packs are verified (size + SHA-256) and stored outside the app — dictation stays fully offline."
+                android:text="@string/setup_intro"
                 android:textColor="@color/murrscribe_on_surface_variant"
                 android:textSize="15sp" />
 
@@ -43,7 +43,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
-                android:hint="Your spoken language">
+                android:hint="@string/setup_your_language">
 
                 <AutoCompleteTextView
                     android:id="@+id/languageField"
@@ -58,7 +58,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="Packs covering this language are marked “Covers your language”."
+                android:text="@string/setup_language_hint"
                 android:textColor="@color/murrscribe_on_surface_variant"
                 android:textSize="12sp" />
 
@@ -76,7 +76,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="Cancel download"
+                android:text="@string/setup_cancel_download"
                 android:visibility="gone"
                 app:cornerRadius="16dp" />
 
@@ -91,7 +91,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="Available packs"
+                    android:text="@string/setup_available"
                     android:textColor="@color/murrscribe_on_surface"
                     android:textSize="17sp"
                     android:textStyle="bold" />
@@ -101,7 +101,7 @@
                     style="@style/Widget.Material3.Button.TextButton"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Update index"
+                    android:text="@string/setup_update_index"
                     android:textAllCaps="false" />
 
                 <TextView

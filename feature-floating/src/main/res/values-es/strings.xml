@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="float_tap_field_first">Primero toca tu campo de texto</string>
+    <string name="float_not_this_field">No en este campo</string>
+    <string name="float_one_moment">Un momento</string>
+    <string name="float_a11y_off">La accesibilidad está desactivada.</string>
+    <string name="float_field_closed">El campo de texto se cerró.</string>
+    <string name="float_no_active_field">No había ningún campo de texto activo.</string>
+    <string name="float_field_wont_accept">Este campo no aceptaría texto.</string>
+    <string name="float_inserted">Insertado. No se envió nada.</string>
+    <string name="float_cancelled">Cancelado</string>
+    <string name="float_mic_failed">No se pudo iniciar el micrófono</string>
+    <string name="float_no_audio">Sin audio capturado</string>
+    <string name="float_engine_not_wired">El motor de dictado no está conectado por la app</string>
+    <string name="float_no_speech">No se oyó habla</string>
+    <string name="float_error">Error: %1$s</string>
+    <string name="floating_accessibility_label">Micrófono flotante de Murrscribe</string>
+    <string name="floating_accessibility_description">Muestra el botón flotante del micrófono de Murrscribe junto a tu teclado, nota qué campo de texto está enfocado e inserta ahí el texto dictado. Solo mira el campo enfocado para decidir dónde va el texto; tu voz y tus palabras permanecen en este teléfono.</string>
+</resources>

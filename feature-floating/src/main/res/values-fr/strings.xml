@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="float_tap_field_first">Touchez d’abord votre champ de texte</string>
+    <string name="float_not_this_field">Pas dans ce champ</string>
+    <string name="float_one_moment">Un instant</string>
+    <string name="float_a11y_off">L’accessibilité est désactivée.</string>
+    <string name="float_field_closed">Le champ de texte s’est fermé.</string>
+    <string name="float_no_active_field">Aucun champ de texte actif.</string>
+    <string name="float_field_wont_accept">Ce champ n’accepterait pas de texte.</string>
+    <string name="float_inserted">Inséré. Rien n’a été envoyé.</string>
+    <string name="float_cancelled">Annulé</string>
+    <string name="float_mic_failed">Échec du démarrage du microphone</string>
+    <string name="float_no_audio">Aucun audio capturé</string>
+    <string name="float_engine_not_wired">Moteur de dictée non connecté par l’appli</string>
+    <string name="float_no_speech">Aucune parole entendue</string>
+    <string name="float_error">Erreur : %1$s</string>
+    <string name="floating_accessibility_label">Micro flottant Murrscribe</string>
+    <string name="floating_accessibility_description">Affiche le bouton de microphone flottant de Murrscribe près de votre clavier, repère le champ de texte focalisé et y insère le texte dicté. Il ne regarde que le champ focalisé pour décider où va le texte ; votre voix et vos mots restent sur ce téléphone.</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="float_tap_field_first">انقر حقل النص أولاً</string>
+    <string name="float_not_this_field">ليس في هذا الحقل</string>
+    <string name="float_one_moment">لحظة واحدة</string>
+    <string name="float_a11y_off">إمكانية الوصول متوقفة.</string>
+    <string name="float_field_closed">أُغلق حقل النص.</string>
+    <string name="float_no_active_field">لا يوجد حقل نص نشط.</string>
+    <string name="float_field_wont_accept">لن يقبل هذا الحقل النص.</string>
+    <string name="float_inserted">تم الإدراج. لم يُرسل شيء.</string>
+    <string name="float_cancelled">أُلغي</string>
+    <string name="float_mic_failed">فشل بدء الميكروفون</string>
+    <string name="float_no_audio">لم يُلتقط صوت</string>
+    <string name="float_engine_not_wired">محرك الإملاء غير موصّل من التطبيق</string>
+    <string name="float_no_speech">لم يُسمع كلام</string>
+    <string name="float_error">خطأ: %1$s</string>
+    <string name="floating_accessibility_label">ميكروفون Murrscribe العائم</string>
+    <string name="floating_accessibility_description">يعرض زر ميكروفون Murrscribe العائم بجانب لوحة المفاتيح، ويلاحظ حقل النص المركّز، ويدرج النص المُملى هناك. ينظر فقط إلى الحقل المركّز ليقرر أين يذهب النص؛ يبقى صوتك وكلماتك على هذا الهاتف.</string>
+</resources>

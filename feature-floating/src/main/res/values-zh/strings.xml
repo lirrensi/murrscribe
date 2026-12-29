@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="float_tap_field_first">请先点按您的文本字段</string>
+    <string name="float_not_this_field">不在此字段</string>
+    <string name="float_one_moment">稍候</string>
+    <string name="float_a11y_off">无障碍已关闭。</string>
+    <string name="float_field_closed">文本字段已关闭。</string>
+    <string name="float_no_active_field">没有活动的文本字段。</string>
+    <string name="float_field_wont_accept">此字段不接受文本。</string>
+    <string name="float_inserted">已插入。未发送任何内容。</string>
+    <string name="float_cancelled">已取消</string>
+    <string name="float_mic_failed">麦克风启动失败</string>
+    <string name="float_no_audio">未捕获音频</string>
+    <string name="float_engine_not_wired">应用尚未接通听写引擎</string>
+    <string name="float_no_speech">未听到语音</string>
+    <string name="float_error">错误：%1$s</string>
+    <string name="floating_accessibility_label">Murrscribe 悬浮麦克风</string>
+    <string name="floating_accessibility_description">在您的键盘旁显示 Murrscribe 悬浮麦克风按钮，留意当前聚焦的文本字段，并将听写文字插入其中。它仅查看聚焦字段以决定文字去向；您的语音和文字都留在本手机上。</string>
+</resources>

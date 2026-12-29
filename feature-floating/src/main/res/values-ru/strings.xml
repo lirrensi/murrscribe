@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="float_tap_field_first">Сначала нажмите на текстовое поле</string>
+    <string name="float_not_this_field">Не в этом поле</string>
+    <string name="float_one_moment">Минуточку</string>
+    <string name="float_a11y_off">Специальные возможности выключены.</string>
+    <string name="float_field_closed">Текстовое поле закрылось.</string>
+    <string name="float_no_active_field">Активное текстовое поле не найдено.</string>
+    <string name="float_field_wont_accept">Это поле не принимает текст.</string>
+    <string name="float_inserted">Вставлено. Ничего не отправлено.</string>
+    <string name="float_cancelled">Отменено</string>
+    <string name="float_mic_failed">Не удалось запустить микрофон</string>
+    <string name="float_no_audio">Аудио не записано</string>
+    <string name="float_engine_not_wired">Движок диктовки не подключён приложением</string>
+    <string name="float_no_speech">Речь не услышана</string>
+    <string name="float_error">Ошибка: %1$s</string>
+    <string name="floating_accessibility_label">Плавающий микрофон Murrscribe</string>
+    <string name="floating_accessibility_description">Показывает плавающую кнопку микрофона Murrscribe рядом с клавиатурой, следит, какое текстовое поле в фокусе, и вставляет туда продиктованный текст. Смотрит только на поле в фокусе, чтобы решить, куда вставить; ваш голос и слова остаются на этом телефоне.</string>
+</resources>

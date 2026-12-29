@@ -291,6 +291,11 @@ below are the owner's.
   with English as fallback for anything untranslated.
 - Owner item 6 specifies which six: **the UN languages** — the six official
   UN languages: Arabic, Chinese, English, French, Russian, Spanish.
+- **Implemented (2026-12-29):** all user-facing strings extracted to
+  resources (`values/strings.xml` + `values-ar/-zh/-fr/-ru/-es`, plus
+  feature-module strings for floating notes), format/plural-aware,
+  language names now display in the UI locale, Arabic RTL spot-checked.
+  Developer diagnostics remain English-labelled templates.
 
 ### Future want 4 — spoken languages: whatever the model catalog supports
 
@@ -632,3 +637,40 @@ Canary, Cohere) — "as rich as Handy". Streaming-only Sherpa repos excluded
 - tinyasr: Telegram's engine, pinned revision
   `5144cc9dc6251fc6f451d59f3431e1664ab07fc3` (see
   `scripts/build_tinyasr.ps1`)
+
+---
+
+## Remaining / backlog (snapshot 2026-12-29, end of day)
+
+**Device verification still owed (owner thumbs):**
+- Floating bubble in Telegram after the async-landing poll fix (expect a
+  single insertion, no clipboard toast; Settings SearchView paste fallback
+  is expected there)
+- Russian/Ukrainian dictation explicitly; airplane-mode dictation
+- Sherpa pack on device (download e.g. Whisper tiny.en or Moonshine tiny
+  in Setup, dictate; INTERNET permission bug fixed 2026-12-29 unblocks this)
+- Detector tests: Telegram auto-switch (RU phrase with EN picked) ·
+  Sherpa LID (needs a multilingual Whisper pack installed)
+- Floating quiet-stop + auto-insert-off physical tests; hold-gesture feel
+  test with a real finger (80dp cancel pull may want tuning)
+
+**Engineering backlog:**
+- Telegram TinyLID native spike: rebuild `libtinyasr` from newer upstream
+  (`include/tinylid.h`, 78 languages) — bigger task, version-check first
+- FAIL_CASES 001 follow-ups: always-on vs retry-only normalization decision;
+  peak-amplitude logging beside RMS
+- Settings UI for existing engine-side prefs: bubble size/opacity (service
+  already reads them), steady-taps, volume-key shortcut service,
+  Bluetooth-mic routing, zh simplified conversion, backtrack rules
+- Remote-engine settings UI (endpoint/key/model); small-model text
+  post-processing stage (future want 2, §6) — local ONNX or user endpoint
+- Signed/monotonic catalog index (current: unsigned HTTPS raw + validation);
+  WorkManager downloads; quota/eviction for downloaded packs
+- Separate engine process spike (single-process v1 accepted; crash data decides)
+- FireRed pack when an official Sherpa-ONNX package appears
+- Storage decision: models in external files dir (legacy-compatible) vs
+  internal no-backup — explicit migration if ever changed
+- Second research pass for extra functionality (owner-planned, §8.1)
+- **GitHub publication**: both repos still have no remote; user publishes
+  after device tests — then set real `RemoteCatalog.INDEX_URL` owner/repo
+- Logo/mascot (owner figuring it out)

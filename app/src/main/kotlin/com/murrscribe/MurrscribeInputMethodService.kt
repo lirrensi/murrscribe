@@ -151,7 +151,7 @@ class MurrscribeInputMethodService : InputMethodService() {
                         // In auto mode the top-row mic is the Stop button.
                         if (recordingJob?.isActive == true) stopAndTranscribe()
                     } else if (transcribing) {
-                        showStatus("Please wait…")
+                        showStatus(getString(R.string.ime_status_waiting))
                     } else if (checkRecordPermission()) {
                         vibrate()
                         setRecordTint(recording = true)
@@ -255,8 +255,8 @@ class MurrscribeInputMethodService : InputMethodService() {
         val popup = PopupMenu(this, anchor)
         languages.forEachIndexed { index, code ->
             val label = try {
-                Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH)
-                    .replaceFirstChar { it.titlecase(Locale.ENGLISH) }
+                Locale.forLanguageTag(code).getDisplayLanguage(Locale.getDefault())
+                    .replaceFirstChar { it.titlecase(Locale.getDefault()) }
             } catch (e: Exception) {
                 code
             }
@@ -314,7 +314,7 @@ class MurrscribeInputMethodService : InputMethodService() {
         val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (!granted) {
-            showStatus("Microphone permission needed — grant it in the Murrscribe app")
+            showStatus(getString(R.string.ime_status_mic_permission))
         }
         return granted
     }
@@ -346,7 +346,7 @@ class MurrscribeInputMethodService : InputMethodService() {
         val now = SystemClock.uptimeMillis()
         lastVoiceAtMs = now
         recordStartedAtMs = now
-        showStatus("Listening…")
+        showStatus(getString(R.string.ime_status_listening))
         processingBar.visibility = View.VISIBLE
         processingBar.isIndeterminate = false
         processingBar.setProgressCompat(100, false)
@@ -371,7 +371,7 @@ class MurrscribeInputMethodService : InputMethodService() {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "capture failed", e)
-                showStatus("Microphone failed to start")
+                showStatus(getString(R.string.ime_status_mic_failed))
             }
         }
         // Endpoint watcher: auto mode stops after ~0.9 s of quiet following
@@ -440,11 +440,11 @@ class MurrscribeInputMethodService : InputMethodService() {
             )
             try {
                 if (samples.isEmpty()) {
-                    showStatus("No audio captured — hold the mic and talk")
+                    showStatus(getString(R.string.ime_status_no_audio))
                     return@launch
                 }
                 if (samples.size < 4_000) {
-                    showStatus("Too short — hold the mic while you talk")
+                    showStatus(getString(R.string.ime_status_too_short))
                     return@launch
                 }
                 // AppGraph owns the empty-result rescue chain (trimmed +
@@ -459,7 +459,7 @@ class MurrscribeInputMethodService : InputMethodService() {
                     "result: chars=${text.length} lang=${transcript.language} engine=$engineLabel",
                 )
                 if (text.isEmpty()) {
-                    showStatus("No speech heard")
+                    showStatus(getString(R.string.ime_status_no_speech))
                     return@launch
                 }
                 val connection = currentInputConnection
@@ -472,7 +472,7 @@ class MurrscribeInputMethodService : InputMethodService() {
                     switchToPreviousInputMethod()
                 }
             } catch (e: Exception) {
-                showStatus("Error: ${e.message}")
+                showStatus(getString(R.string.ime_status_error, e.message))
             } finally {
                 transcribing = false
                 processingBar.isIndeterminate = false
