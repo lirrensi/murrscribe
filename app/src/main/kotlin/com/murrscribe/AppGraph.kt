@@ -3,8 +3,10 @@ package com.murrscribe
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
 import com.murrscribe.asr.TinyAsr
 import com.murrscribe.audio.AndroidAudioSource
+import com.murrscribe.core.AsrEngine
 import com.murrscribe.core.AsrUnavailableException
 import com.murrscribe.core.DefaultCatalog
 import com.murrscribe.core.LoadRequest
@@ -22,6 +24,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 /** Manual DI container (solo-dev simple, no framework magic). */
 class AppGraph(private val context: Context) {
@@ -102,8 +106,22 @@ class AppGraph(private val context: Context) {
         DefaultCatalog.byId(selectedPackId) ?: DefaultCatalog.byId(DefaultCatalog.DEFAULT_PACK_ID)!!
 
     /** Coordinator wired with Kotlin text rules (raw fallback built in). */
-    fun coordinatorFor(engine: com.murrscribe.core.AsrEngine): DictationCoordinator =
+    fun coordinatorFor(engine: AsrEngine): DictationCoordinator =
         DictationCoordinator(engine, KotlinTextPostProcessor())
+
+    /** True when any 64 ms window carries speech-like energy (RMS > ~0.8%). */
+    fun hasSpeechEnergy(samples: ShortArray): Boolean {
+        var i = 0
+        while (i < samples.size) {
+            val end = minOf(i + 1024, samples.size)
+            var sumSq = 0.0
+            for (j in i until end) sumSq += samples[j].toDouble() * samples[j].toDouble()
+            val rms = sqrt(sumSq / maxOf(1, end - i)) / 32768.0
+            if (rms > 0.008) return true
+            i = end
+        }
+        return false
+    }
 
     private fun languageFor(pack: ModelDescriptor, hint: String?): String {
         fun inPack(code: String?): Boolean {
@@ -123,15 +141,20 @@ class AppGraph(private val context: Context) {
     }
 
     /**
-     * The one engine-selection helper both doors share:
-     * selected pack first, then any installed pack (tinyasr default first),
-     * finally the labelled fake. [language] hint wins when the pack covers
-     * it; otherwise the user's selected language is used.
+     * The one engine-selection helper both doors share. Order: selected
+     * pack, then any other installed pack. A pack that returns *blank*
+     * text despite speech energy in the audio is not the end: retry it
+     * once on speech-trimmed, peak-normalized audio (quiet short
+     * utterances can fall under tinyasr's baked-in Silero thresholds),
+     * then fall through to the next installed engine (e.g. Sherpa Whisper,
+     * which has no VAD gate). The fake engine is only ever reached when
+     * no usable pack is installed at all.
      */
     suspend fun transcribeBest(
         samples: ShortArray,
         language: String? = null,
         translate: Boolean = false,
+        hasSpeechEnergy: Boolean = false,
     ): Pair<Transcript, String> {
         val candidates = buildList {
             add(selectedPack())
@@ -139,37 +162,32 @@ class AppGraph(private val context: Context) {
         }.distinctBy { it.id }
 
         var lastError: Exception? = null
+        var lastBlank: Pair<Transcript, String>? = null
         for (pack in candidates) {
             if (!isPackInstalled(pack)) continue
             val lang = languageFor(pack, language)
             try {
-                val transcript = withContext(Dispatchers.Default) {
-                    when (pack.engineId) {
-                        "tinyasr" -> {
-                            val (packFile, vadFile) = tinyPathsFor(pack)
-                            tinyAsrEngine.load(LoadRequest(packFile.absolutePath, vadFile.absolutePath, lang))
-                            coordinatorFor(tinyAsrEngine).transcribe(samples, lang)
-                        }
-                        "sherpa-onnx" -> {
-                            val dir = packDir(pack)
-                            sherpaEngine.load(
-                                LoadRequest(
-                                    modelPath = dir.absolutePath,
-                                    language = lang,
-                                    packDir = dir.absolutePath,
-                                    family = pack.family,
-                                    extras = mapOf(
-                                        "languages" to pack.languages.joinToString(","),
-                                        "task" to if (translate) "translate" else "transcribe",
-                                    ),
-                                ),
+                val result = withContext(Dispatchers.Default) {
+                    val coordinator = coordinatorForLoaded(pack, lang, translate)
+                    var transcript = coordinator.transcribe(samples, lang)
+                    if (transcript.text.isBlank() && hasSpeechEnergy) {
+                        val trimmed = trimToSpeech(samples)
+                        val (boosted, gain) = normalizePeak(trimmed)
+                        if (gain > 1.5f || boosted.size != samples.size) {
+                            Log.d(
+                                TAG,
+                                "empty from ${pack.id}: retry trimmed+gain x$gain " +
+                                    "samples=${boosted.size}",
                             )
-                            coordinatorFor(sherpaEngine).transcribe(samples, lang)
+                            val retry = coordinator.transcribe(boosted, lang)
+                            if (retry.text.isNotBlank()) transcript = retry
                         }
-                        else -> throw AsrUnavailableException("unsupported pack engine ${pack.engineId}")
                     }
+                    transcript
                 }
-                return transcript to pack.displayName
+                if (result.text.isNotBlank()) return result to pack.displayName
+                Log.d(TAG, "empty result from ${pack.id} (lang=$lang); trying next engine")
+                lastBlank = result to pack.displayName
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -177,11 +195,84 @@ class AppGraph(private val context: Context) {
                 continue
             }
         }
+        lastBlank?.let { return it }
         val fake = withContext(Dispatchers.Default) {
             coordinatorFor(fakeEngine).transcribe(samples, language ?: selectedLanguage)
         }
         val suffix = lastError?.message?.let { " (last error: $it)" } ?: ""
         return fake to "fake (no usable model pack installed$suffix)"
+    }
+
+    private suspend fun coordinatorForLoaded(
+        pack: ModelDescriptor,
+        lang: String,
+        translate: Boolean,
+    ): DictationCoordinator = when (pack.engineId) {
+        "tinyasr" -> {
+            val (packFile, vadFile) = tinyPathsFor(pack)
+            tinyAsrEngine.load(LoadRequest(packFile.absolutePath, vadFile.absolutePath, lang))
+            coordinatorFor(tinyAsrEngine)
+        }
+        "sherpa-onnx" -> {
+            val dir = packDir(pack)
+            sherpaEngine.load(
+                LoadRequest(
+                    modelPath = dir.absolutePath,
+                    language = lang,
+                    packDir = dir.absolutePath,
+                    family = pack.family,
+                    extras = mapOf(
+                        "languages" to pack.languages.joinToString(","),
+                        "task" to if (translate) "translate" else "transcribe",
+                    ),
+                ),
+            )
+            coordinatorFor(sherpaEngine)
+        }
+        else -> throw AsrUnavailableException("unsupported pack engine ${pack.engineId}")
+    }
+
+    /** Slices to first..last speech-energy window (±300 ms pad). */
+    private fun trimToSpeech(samples: ShortArray): ShortArray {
+        val window = 160
+        var first = -1
+        var last = -1
+        var i = 0
+        while (i < samples.size) {
+            var peak = 0
+            val end = minOf(i + window, samples.size)
+            for (j in i until end) {
+                val a = abs(samples[j].toInt())
+                if (a > peak) peak = a
+            }
+            if (peak > 800) {
+                if (first < 0) first = i
+                last = end
+            }
+            i = end
+        }
+        if (first < 0) return samples
+        val pad = 4_800
+        val from = maxOf(0, first - pad)
+        val to = minOf(samples.size, last + pad)
+        return if (from == 0 && to == samples.size) samples else samples.copyOfRange(from, to)
+    }
+
+    /** Peak-normalizes to ~0.85 full scale, gain capped at 12x. */
+    private fun normalizePeak(samples: ShortArray): Pair<ShortArray, Float> {
+        var peak = 0
+        for (s in samples) {
+            val a = abs(s.toInt())
+            if (a > peak) peak = a
+        }
+        if (peak == 0) return samples to 1f
+        val peakFloat = peak / 32768f
+        val gain = (0.85f / peakFloat).coerceIn(1f, 12f)
+        if (gain <= 1.01f) return samples to gain
+        val boosted = ShortArray(samples.size) { i ->
+            (samples[i] * gain).toInt().coerceIn(-32767, 32767).toShort()
+        }
+        return boosted to gain
     }
 
     private fun tinyPathsFor(pack: ModelDescriptor): Pair<File, File> {
@@ -196,6 +287,10 @@ class AppGraph(private val context: Context) {
         // Legacy root pack (pre-rewrite downloads).
         return tinyModelFiles()
     }
+
+    private companion object {
+        const val TAG = "MurrGraph"
+    }
 }
 
 class MurrscribeApplication : Application() {
@@ -207,7 +302,11 @@ class MurrscribeApplication : Application() {
         graph = AppGraph(this)
         // Floating door (feature module) transcribes through the same graph.
         FloatingHost.transcriber = FloatingTranscriber { samples, language ->
-            graph.transcribeBest(samples, language).first.text
+            graph.transcribeBest(
+                samples,
+                language,
+                hasSpeechEnergy = graph.hasSpeechEnergy(samples),
+            ).first.text
         }
     }
 }

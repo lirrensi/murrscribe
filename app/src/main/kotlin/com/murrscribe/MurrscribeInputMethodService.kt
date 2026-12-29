@@ -445,23 +445,13 @@ class MurrscribeInputMethodService : InputMethodService() {
                     showStatus("Too short — hold the mic while you talk")
                     return@launch
                 }
-                var (transcript, engineLabel) = graph.transcribeBest(samples)
-                var text = transcript.text.trim()
-                if (text.isEmpty() && peakRms > 0.02f) {
-                    // Speech energy exists but the engine heard nothing:
-                    // retry once on the speech-trimmed slice (long leading/
-                    // trailing silence can bury a short utterance).
-                    val trimmed = trimToSpeech(samples)
-                    if (trimmed.size != samples.size && trimmed.isNotEmpty()) {
-                        Log.d(TAG, "empty result with energy: retrying trimmed (${trimmed.size} samples)")
-                        val retry = graph.transcribeBest(trimmed)
-                        if (retry.first.text.isNotBlank()) {
-                            transcript = retry.first
-                            engineLabel = retry.second
-                            text = transcript.text.trim()
-                        }
-                    }
-                }
+                // AppGraph owns the empty-result rescue chain (trimmed +
+                // gain-boosted retry, then next installed engine).
+                val (transcript, engineLabel) = graph.transcribeBest(
+                    samples,
+                    hasSpeechEnergy = peakRms > 0.008f,
+                )
+                val text = transcript.text.trim()
                 Log.d(
                     TAG,
                     "result: chars=${text.length} lang=${transcript.language} engine=$engineLabel",
