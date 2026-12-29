@@ -1,72 +1,95 @@
 package com.murrscribe.feature.floating
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RectF
-import android.os.Handler
-import android.os.Looper
+import android.os.SystemClock
 import android.view.View
+import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.sin
 
-/** Tiny level meter beside the mic button: five bars driven by live RMS. */
-class WaveView(context: Context) : View(context) {
+/**
+ * Adapted from HumType's `WaveView` (MIT, see HUMTYPE-LICENSE.txt): bars
+ * carrying the voice outward from the middle; at rest a still, quiet wave.
+ * Level history scrolls in from [FloatingHost.audioLevel].
+ */
+class WaveView(context: Context, holeDp: Float = 0f, private val small: Boolean = true) : View(context) {
 
-    private var listening = false
-
-    @Volatile
-    private var level: Float = 0f
-
-    private val handler = Handler(Looper.getMainLooper())
-    private var phase = 0f
-    private val tick = object : Runnable {
-        override fun run() {
-            if (listening) {
-                phase += 0.7f
-                invalidate()
-                handler.postDelayed(this, 50)
-            }
-        }
-    }
-
+    private val levels = FloatArray(64)
+    private val bar: Float
+    private val gap: Float
+    private val hole: Float
+    private var state: Int = MicView.IDLE
+    private var lastStep = 0L
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     init {
-        isFocusable = false
+        val density = resources.displayMetrics.density
+        hole = holeDp * density
+        bar = (if (small) 3 else 4) * density
+        gap = (if (small) 3 else 5) * density
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = bar
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    fun setListening(active: Boolean) {
-        listening = active
-        if (!active) level = 0f
-        handler.removeCallbacks(tick)
-        if (active) handler.post(tick)
+    fun setState(next: Int) {
+        if (state == next) return
+        state = next
+        levels.fill(0f)
         invalidate()
     }
 
-    fun setLevel(newLevel: Float) {
-        level = newLevel.coerceIn(0f, 1f)
-        invalidate()
+    private fun height(i: Int, now: Long, moving: Boolean): Float = when (state) {
+        MicView.LISTENING ->
+            if (moving) 0.06f + 0.94f * levels[minOf(i, levels.lastIndex)] else 0.35f
+        MicView.WORKING, MicView.STARTING ->
+            if (moving) {
+                0.1f + 0.22f * (sin(now / 260.0 - i * 0.45).toFloat().coerceAtLeast(0f)).pow(2)
+            } else {
+                0.15f
+            }
+        else -> 0.08f + 0.16f * abs(sin(i * 0.7 + 0.6).toFloat() * sin(i * 0.23 + 1).toFloat())
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val bars = 5
-        val gap = 4f * resources.displayMetrics.density
-        val barWidth = (width - gap * (bars - 1)) / bars.toFloat()
-        val maxBar = height.toFloat()
-        paint.color = if (listening) {
-            Color.parseColor("#FF6B57")
+        val now = SystemClock.uptimeMillis()
+        val moving = ValueAnimator.areAnimatorsEnabled()
+        if (state == MicView.LISTENING && now - lastStep >= STEP_MS) {
+            lastStep = now
+            System.arraycopy(levels, 0, levels, 1, levels.lastIndex)
+            levels[0] = FloatingHost.audioLevel
+        }
+        val cx = width / 2f
+        val cy = height / 2f
+        val room = height / 2f - bar
+        val color = if (state == MicView.LISTENING || state == MicView.STARTING) {
+            CORAL
         } else {
-            Color.argb(90, 255, 255, 255)
+            MINT
         }
-        for (i in 0 until bars) {
-            val wave = 0.45f + 0.55f * kotlin.math.abs(sin(phase + i * 1.1f).toFloat())
-            val h = (maxBar * (0.15f + 0.85f * level * wave)).coerceAtLeast(3f)
-            val left = i * (barWidth + gap)
-            val top = (height - h) / 2f
-            val rect = RectF(left, top, left + barWidth, top + h)
-            canvas.drawRoundRect(rect, barWidth / 2f, barWidth / 2f, paint)
+        var i = 0
+        while (true) {
+            val x = hole + if (hole == 0f) 0f else gap + i * (bar + gap)
+            if (x > cx - bar || x < 0) break
+            val half = room * height(i, now, moving)
+            val fade = if (small) 1f else 1f - x / cx
+            paint.color = color
+            paint.alpha = (230 * minOf(1f, fade * 1.6f) * if (state == MicView.IDLE) 0.5f else 1f)
+                .toInt().coerceIn(0, 255)
+            canvas.drawLine(cx + x, cy - half, cx + x, cy + half, paint)
+            if (x > 0) canvas.drawLine(cx - x, cy - half, cx - x, cy + half, paint)
+            i++
         }
+        if (state != MicView.IDLE && moving) postInvalidateOnAnimation()
+    }
+
+    private companion object {
+        const val STEP_MS = 45L
+        val CORAL = 0xffff8a70.toInt()
+        val MINT = 0xff8eddbb.toInt()
     }
 }

@@ -34,6 +34,7 @@ class FloatingCaptureService : Service() {
     private val audioSource = AndroidAudioSource()
     private var captureJob: Job? = null
     private var transcribeJob: Job? = null
+    private var generation: Long = -1L
     private val captured = mutableListOf<ShortArray>()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -41,7 +42,10 @@ class FloatingCaptureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForegroundNotification()
         when (intent?.action) {
-            ACTION_START -> startCapture()
+            ACTION_START -> {
+                generation = intent.getLongExtra(EXTRA_GENERATION, -1L)
+                startCapture()
+            }
             ACTION_STOP -> stopAndTranscribe()
             ACTION_CANCEL -> {
                 captureJob?.cancel()
@@ -50,6 +54,7 @@ class FloatingCaptureService : Service() {
                 transcribeJob = null
                 captured.clear()
                 FloatingHost.isCapturing = false
+                FloatingHost.cancelSession()
                 FloatingHost.showState(FloatingUiState.Idle)
                 FloatingHost.showStatus("Cancelled")
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -63,12 +68,15 @@ class FloatingCaptureService : Service() {
         if (captureJob?.isActive == true) return
         captured.clear()
         FloatingHost.isCapturing = true
-        FloatingHost.showState(FloatingUiState.Listening)
+        FloatingHost.showState(FloatingUiState.Starting)
         FloatingHost.showStatus("Listening… tap Talk again to stop")
         captureJob = scope.launch {
             runCatching {
                 audioSource.capture { chunk ->
                     synchronized(captured) { captured += chunk }
+                    if (FloatingHost.uiState == FloatingUiState.Starting) {
+                        FloatingHost.showState(FloatingUiState.Listening)
+                    }
                     var sumSq = 0.0
                     for (s in chunk) sumSq += (s.toDouble() * s.toDouble())
                     val rms = if (chunk.isEmpty()) 0.0 else sqrt(sumSq / chunk.size) / 32768.0
@@ -83,6 +91,10 @@ class FloatingCaptureService : Service() {
         captureJob = null
         transcribeJob = scope.launch {
             job?.cancel()
+            // Join before slicing: the final in-flight chunk(s) must land
+            // in the buffer first (same release race as the IME door).
+            runCatching { job?.join() }
+            FloatingHost.recordingFinished()
             val samples: ShortArray = synchronized(captured) {
                 val total = captured.sumOf { it.size }
                 ShortArray(total).also { out ->
@@ -110,10 +122,11 @@ class FloatingCaptureService : Service() {
                         if (text.isBlank()) {
                             FloatingHost.showStatus("No speech heard")
                         } else {
-                            val delivered = FloatingHost.deliver(text)
-                            if (!delivered) {
-                                FloatingHost.showStatus("Copied — paste manually")
-                            }
+                            // Auto-insert is the default: commit at the cursor
+                            // in the bound field. Only when that fails does
+                            // the bubble offer Insert/Copy (handled inside
+                            // the accessibility service's deliverAuto).
+                            FloatingHost.deliver(text, generation)
                         }
                     }
                 }
@@ -179,6 +192,7 @@ class FloatingCaptureService : Service() {
     }
 
     companion object {
+        const val EXTRA_GENERATION = "generation"
         const val ACTION_START = "com.murrscribe.feature.floating.START"
         const val ACTION_STOP = "com.murrscribe.feature.floating.STOP"
         const val ACTION_CANCEL = "com.murrscribe.feature.floating.CANCEL"
