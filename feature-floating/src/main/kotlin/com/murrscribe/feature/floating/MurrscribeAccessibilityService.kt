@@ -332,7 +332,18 @@ class MurrscribeAccessibilityService : AccessibilityService() {
     fun postStatus(text: String) = say(text)
 
     fun postState(state: FloatingUiState) {
-        refresh()
+        // Flip the visuals FIRST, on the main thread, without waiting for
+        // refresh()'s snapshot() Binder work (which can block for seconds
+        // while the target app is busy, e.g. Settings filtering search
+        // results after an insert — the reported "stuck transcribing"
+        // tail). State is already stored in FloatingHost by the caller.
+        handler.post {
+            val micState = MicView.currentState()
+            mic?.setState(micState)
+            wave?.setState(micState)
+            wave?.visibility = if (micState == MicView.LISTENING) View.VISIBLE else View.GONE
+            refresh()
+        }
     }
 
     private fun busy(): Boolean =
@@ -374,6 +385,12 @@ class MurrscribeAccessibilityService : AccessibilityService() {
             return
         }
         val wm = wm ?: return
+        // Visual state first (cheap, no Binder): never let snapshot() below
+        // delay the mic face returning to Idle.
+        MicView.currentState().let { micState ->
+            mic?.setState(micState)
+            wave?.setState(micState)
+        }
         feel()
         val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
         val target = if (locked) null else snapshot()
