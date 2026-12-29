@@ -713,6 +713,25 @@ switch language*, one-off per dictation).
   Initial lanes when built: llama.cpp (Qwen3-0.6B, Gemma 3 1B QAT, K2-0.9B,
   + borderline Qwen3-1.7B/LFM3-1.7B at reduced quant/ctx) measured on the
   owner's Pixel 7a; Gemma 4 E2B LiteRT lane only if the RAM law is revisited.
+- **Empirical spot-test (owner request, 2026-12-30): Qwen3.5-0.8B Q4_K_M**
+  (`unsloth/Qwen3.5-0.8B-GGUF`, 532,517,120 B) run on the owner's desktop
+  llama-cli b12977 with the intended cleanup prompt (non-thinking via
+  `enable_thinking:false` — **verified honored**, zero `<think>` leakage;
+  temp 0.1, ctx 2048), 7 raw-ASR-style fixtures (4 EN, 3 RU). Results:
+  1 verbatim echo (EN fillers case returned input unchanged — silent no-op),
+  2 decent (RU fillers got correct commas/capitalization/name; EN
+  numbers/names cleaned with spelled numbers preserved), 4 partial
+  (filler repetitions removed but capitalization/punctuation coin-flip,
+  e.g. "это самое" kept, lowercase sentence starts, no terminal `?`/`.`).
+  No preambles, no language switching, no loops, no hallucinated content in
+  non-thinking mode. Default (thinking) probe on RU leaked a long English
+  `<think>` trace and truncated without output — confirms thinking must stay
+  off. Desktop speed 190–320 tok/s (not phone-representative). Verdict:
+  usable only as an opt-in *light* cleanup in the ≤1 GB lane (file 533 MB,
+  est. phone resident ~0.8–1.0 GB) with raw fallback + an echo/filler-presence
+  check (length-ratio alone cannot detect the verbatim-echo failure);
+  not default-grade. Re-test against Qwen3-0.6B / Gemma 3 1B in the deferred
+  shootout before any catalog decision.
 
 ## References
 
