@@ -212,6 +212,11 @@ class MurrscribeAccessibilityService : AccessibilityService() {
         )
     }
 
+    private fun focusedInputNode(): AccessibilityNodeInfo? {
+        val root = rootInActiveWindow ?: return null
+        return root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+    }
+
     private fun protectedType(type: Int): Boolean {
         val cls = type and InputType.TYPE_MASK_CLASS
         val variation = type and InputType.TYPE_MASK_VARIATION
@@ -273,19 +278,54 @@ class MurrscribeAccessibilityService : AccessibilityService() {
             return false
         }
         val words = forDestination(text, current.multiLine)
-        return try {
+        val toCommit = if (spaceNeeded) withLeadingSpace(words) else words
+        val beforeText = focusedInputNode()?.text?.toString().orEmpty()
+        val beforeHash = beforeText.hashCode()
+        Log.d(
+            TAG,
+            "commitText attempt: pkg=${current.packageName} win=${current.windowId} " +
+                "view=${current.viewId} session=${current.sessionId} space=$spaceNeeded " +
+                "multi=${current.multiLine} conn=${connection.javaClass.simpleName}" +
+                "@${System.identityHashCode(connection)} beforeLen=${beforeText.length} " +
+                "beforeHash=$beforeHash len=${toCommit.length}",
+        )
+        try {
             // Android finishes the keyboard's half-typed word first, so
             // nothing is replaced.
-            connection.commitText(
-                if (spaceNeeded) withLeadingSpace(words) else words,
-                1,
-                null,
-            )
-            true
+            connection.commitText(toCommit, 1, null)
         } catch (e: RuntimeException) {
             problem = "The text field closed."
-            false
+            return false
         }
+        // commitText is fire-and-forget: an inactive accessibility IME
+        // connection (e.g. some SearchView windows) silently drops it.
+        // Verify by content hash, then fall back to ACTION_PASTE (sensitive
+        // clipboard) so auto-insert still lands at the cursor — only if
+        // both no-op do we give up and offer Insert/Copy.
+        val afterCommit = focusedInputNode()?.text?.toString().orEmpty()
+        Log.d(
+            TAG,
+            "after commitText: len=${afterCommit.length} hash=${afterCommit.hashCode()}",
+        )
+        if (afterCommit.hashCode() != beforeHash) return true
+
+        Log.d(TAG, "commitText no-op detected; trying ACTION_PASTE fallback")
+        if (!copySensitive(toCommit)) {
+            problem = "This field wouldn't accept text."
+            return false
+        }
+        val pasted = focusedInputNode()?.performAction(
+            AccessibilityNodeInfo.ACTION_PASTE,
+        ) == true
+        val afterPaste = focusedInputNode()?.text?.toString().orEmpty()
+        Log.d(
+            TAG,
+            "paste performed=$pasted afterLen=${afterPaste.length} " +
+                "hash=${afterPaste.hashCode()}",
+        )
+        if (pasted && afterPaste.hashCode() != beforeHash) return true
+        problem = "This field wouldn't accept text."
+        return false
     }
 
     /** The user asked for the text in whatever field is focused now. */
