@@ -938,6 +938,23 @@ object DefaultCatalog {
             license = "GigaAM (Sber, see upstream LICENSE)",
         ),
 
+        sherpaPack(
+            id = "sherpa-gigaam-v4-ru-en",
+            section = SECTION_NEMO,
+            family = "transducer",
+            displayName = "GigaAM v4 punct (Sherpa-ONNX, Russian/English)",
+            languages = listOf("ru", "en"),
+            repo = "sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28",
+            files = listOf(
+                Triple("encoder.int8.onnx", 240_077_125L, "fb46dc31e87e4984dae9a2505dceb2cb9bf7b45dc12992dd09425dc0a773ce9d"),
+                Triple("decoder.onnx", 4_600_143L, "af4b2b18119edd8886f7f1707e425fdf6d33b04fecee10694946c097b75073d2"),
+                Triple("joiner.onnx", 2_712_927L, "5dd00da87105cefba92ee239a04d6e1fdb8b22c3e8240223aa435da732828aee"),
+                Triple("tokens.txt", 9_982L, "4af4f59269ff664ea6a55838b12fa0cb5e07bd5e019202b4d38b3fbc9275e923"),
+            ),
+            minRamMb = 2048,
+            license = "GigaAM v4 (MIT)",
+        ),
+
         // ---- Sherpa-ONNX · Canary & Cohere ----
         sherpaPack(
             id = "sherpa-canary-180m-flash",
