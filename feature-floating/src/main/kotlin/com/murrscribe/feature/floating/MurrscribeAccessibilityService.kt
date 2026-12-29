@@ -297,19 +297,18 @@ class MurrscribeAccessibilityService : AccessibilityService() {
             problem = "The text field closed."
             return false
         }
-        // commitText is fire-and-forget: an inactive accessibility IME
-        // connection (e.g. some SearchView windows) silently drops it.
-        // Verify by content hash, then fall back to ACTION_PASTE (sensitive
-        // clipboard) so auto-insert still lands at the cursor — only if
-        // both no-op do we give up and offer Insert/Copy.
-        val afterCommit = focusedInputNode()?.text?.toString().orEmpty()
+        // commitText is fire-and-forget AND asynchronous: the target app
+        // applies it on its own main thread, so an immediate hash check
+        // races the landing (false "no-op" -> paste fallback -> DOUBLE
+        // insertion, observed on device). Poll for the change first.
+        if (waitForTextChange(beforeHash, COMMIT_VERIFY_MS)) {
+            Log.d(TAG, "commitText landed (verified by hash change)")
+            return true
+        }
         Log.d(
             TAG,
-            "after commitText: len=${afterCommit.length} hash=${afterCommit.hashCode()}",
+            "commitText no-op after ${COMMIT_VERIFY_MS}ms grace; trying ACTION_PASTE fallback",
         )
-        if (afterCommit.hashCode() != beforeHash) return true
-
-        Log.d(TAG, "commitText no-op detected; trying ACTION_PASTE fallback")
         if (!copySensitive(toCommit)) {
             problem = "This field wouldn't accept text."
             return false
@@ -317,15 +316,34 @@ class MurrscribeAccessibilityService : AccessibilityService() {
         val pasted = focusedInputNode()?.performAction(
             AccessibilityNodeInfo.ACTION_PASTE,
         ) == true
-        val afterPaste = focusedInputNode()?.text?.toString().orEmpty()
-        Log.d(
-            TAG,
-            "paste performed=$pasted afterLen=${afterPaste.length} " +
-                "hash=${afterPaste.hashCode()}",
-        )
-        if (pasted && afterPaste.hashCode() != beforeHash) return true
+        if (pasted && waitForTextChange(beforeHash, PASTE_VERIFY_MS)) {
+            Log.d(TAG, "paste landed (verified by hash change)")
+            return true
+        }
+        Log.d(TAG, "paste performed=$pasted but no hash change")
         problem = "This field wouldn't accept text."
         return false
+    }
+
+    /**
+     * Polls the focused node's text until its hash differs from [beforeHash]
+     * or [timeoutMs] elapses. Runs on the caller's thread: the auto-insert
+     * path is a background capture thread; the explicit-Insert path may
+     * block the main thread briefly (bounded by the timeouts below).
+     */
+    private fun waitForTextChange(beforeHash: Int, timeoutMs: Long): Boolean {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (true) {
+            val nowText = focusedInputNode()?.text?.toString().orEmpty()
+            if (nowText.hashCode() != beforeHash) return true
+            if (SystemClock.uptimeMillis() >= deadline) return false
+            try {
+                Thread.sleep(50)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
     }
 
     /** The user asked for the text in whatever field is focused now. */
@@ -861,6 +879,10 @@ class MurrscribeAccessibilityService : AccessibilityService() {
     companion object {
         private const val TAG = "MurrBubble"
         private const val HOLD_THRESHOLD_MS = 350L
+        // Grace for an async commit/paste to land in the target app before
+        // we conclude it no-op'd (immediate checks race and double-insert).
+        private const val COMMIT_VERIFY_MS = 700L
+        private const val PASTE_VERIFY_MS = 500L
         private val BUBBLE_BG = 0xf2102019.toInt()
         private const val BUBBLE_STROKE = 0x33ffffff
         private val MINT = 0xff8eddbb.toInt()
