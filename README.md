@@ -1,29 +1,140 @@
-# Murrscribe
+<p align="center">
+  <img src="assets/splash.jpg" alt="Murrscribe splash art — red-haired, cat-eared mascot on a balcony at dusk" width="100%">
+</p>
 
-**Offline voice dictation for Android.** Two ways to talk to your phone,
-both entirely on-device — your voice and words never leave the phone after
-the model pack you chose is downloaded:
+<h1 align="center">
+  <img src="assets/murrscribe-icon.svg" alt="Murrscribe icon" width="56" height="56">
+  Murrscribe
+</h1>
 
-- 🎙️ **Keyboard voice bar (IME)** — enable Murrscribe as a keyboard and
-  dictate into any text field with a hold-to-talk bar.
-- 🫧 **Floating mic** — a small bubble beside *your own* keyboard (or over
-  any app) that inserts dictated text right at the cursor, no keyboard
-  switching needed.
+<p align="center">
+  <strong>Talk to your phone — it types for you. Completely offline.</strong><br>
+  An Android dictation app: hold a mic button, speak normally, and your words
+  appear right where your cursor is, in any app. No cloud, no account,
+  no internet needed after the one-time model download.
+</p>
 
-> **Status:** active development, device-tested on a Pixel 7a. The Kotlin
-> rewrite in this repo replaced a proven Java prototype (kept untouched in
-> the author's other checkout as baseline/reference). Design history and
-> evidence live in [`docs/`](docs/) — start with
+> **Status:** active development, device-tested on a Pixel 7a. This Kotlin
+> rewrite replaced a proven Java prototype (kept untouched in the author's
+> other checkout as baseline/reference). Design history and evidence live
+> in [`docs/`](docs/) — start with
 > [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-## Everything it does
+## Start here — the whole idea in 10 seconds
+
+- 🎙️ **Hold the mic and talk.** Release, and the text lands at your cursor —
+  in messages, notes, email, search, anywhere you type.
+- 🔒 **Private by design.** Speech recognition runs *on your phone*. Your
+  voice and words are never uploaded.
+- 🌍 **Your language, your size.** The app itself is small (~50 MB). You
+  download only the voice-model pack for the language you speak
+  (77 to choose from), then it works even in airplane mode.
+- 🫧 **Two ways to dictate — pick either or both.** A voice-bar keyboard,
+  or a little floating mic bubble that sits beside your own keyboard.
+  Nothing is forced on you; each is a separate, opt-in Android setting.
+
+## How it works — in 20 seconds
+
+```
+  You speak  →  Mic button  →  Model on your phone  →  Clean-up rules  →  Text at cursor
+                                  (offline)               (optional)
+```
+
+1. **You press and hold** the mic (keyboard bar or floating bubble) and talk.
+2. **The app records** a few seconds of audio on the device.
+3. **An on-device model turns speech into text** — the model you downloaded
+   in step 1 of setup. Nothing leaves the phone.
+4. **Text is inserted right where you were typing**, verified to actually
+   land; only if a stubborn app drops it does Murrscribe fall back to
+   offering Insert/Copy instead.
+
+That's it. Everything below is detail: which models, which settings, and
+how the app is put together.
+
+## Why Murrscribe?
+
+- **Your voice stays yours.** Dictation is fully offline — usable in
+  airplane mode, on a train, anywhere. The only network use ever is
+  downloading a model pack you chose (and refreshing the pack catalog).
+- **No keyboard switching.** The floating bubble works *beside* whatever
+  keyboard you already use, so you don't have to change keyboards to talk.
+- **Speak at normal volume, even short phrases.** A rescue chain retries
+  quiet/short utterances with level normalisation, then falls through to
+  your next installed model — instead of silently returning nothing.
+- **Small app, honest sizes.** No model weights are bundled. Download a
+  ~35 MB pack for everyday use, or a larger, more accurate one if your
+  phone can handle it — Setup shows sizes and coverage before you commit.
+- **Live text while you speak** (floating bubble + a streaming pack):
+  provisional words appear as you talk and settle into the final text
+  when you release.
+
+## Try it (Android)
+
+You need: an Android phone (arm64), a few minutes, and internet for the
+first step only.
+
+1. **Install Murrscribe** — build it from source below
+   ([Build from source](#build-from-source)), install the APK, open it.
+2. **Pick your language and download a model** (Model setup). The app
+   marks packs that cover your language; a few dozen MB is typical.
+   This download is the *only* network step dictation ever needs.
+3. **Choose your door** (both optional, independent):
+   enable the **Murrscribe keyboard** in Android's keyboard settings, and/or
+   enable the **floating mic** in Accessibility settings (+ overlay
+   permission). Each must be switched on by you — nothing self-enables.
+4. **Talk.** Open any text field, hold the mic, speak, release.
+
+Tip: after step 2 you can switch on airplane mode and dictate happily.
+
+## Which model should I pick?
+
+- **Not sure?** Start with the default Telegram tinyasr pack for your
+  language (e.g. `en-ru-uk`, ~38 MB) — tiny, fast, proven on-device.
+- **Want live words while speaking?** Pick a pack from the
+  *Streaming (live)* section and use the floating bubble.
+- **Want maximum accuracy?** Setup lists bigger packs too — check the
+  size/RAM notes; a phone-friendly pack you enjoy beats a giant one
+  that loads slowly.
+- **Changed your mind?** Download another pack any time. The app tries
+  your selected model first, then other installed models, and tells you
+  clearly if nothing usable is installed yet.
+
+## Questions people ask
+
+**Is my voice uploaded anywhere?**
+No. The built-in engines run entirely on-device; dictation works in
+airplane mode. Network is used only to download model packs and to
+refresh the (optional) remote pack catalog.
+
+**Why does it ask for Accessibility / overlay permission?**
+Only for the *floating bubble* door: Android requires the Accessibility
+service + overlay so the bubble can appear over other apps and insert
+text at the cursor. The keyboard-bar door needs neither. Both are
+off until you turn them on, and the bubble hides itself in password
+fields and sensitive apps.
+
+**Which languages can I speak?**
+77 downloadable packs cover everything from English-only fast packs to
+40-language bundles — Setup groups them by family and shows each pack's
+language coverage. The bar's language button always lists the languages
+your *installed* packs cover.
+
+**What language is the app itself in?**
+Bundled interface translations: English, العربية, 中文， Français,
+Русский， Español (Arabic RTL layouts included), following your system
+or per-app language, with English fallback.
+
+**iPhone / desktop?**
+Android only (arm64) for now.
+
+**What does it cost?**
+Free and open source under GPLv3 (see Licence below).
+
+---
+
+## Everything it does (the details)
 
 ### Two doors, independently opt-in
-
-Nothing is forced on you. Enable the keyboard, the floating mic, both, or
-neither — each is a separate Android opt-in (keyboard selection /
-Accessibility service + overlay permission), and both doors share one
-dictation brain, one engine-selection rescue chain, and one text pipeline.
 
 **Voice-bar keyboard** (layout is deliberately reversed):
 top row — keyboard-switch (top-left) · **big mic, always there** (centre) ·
@@ -46,10 +157,10 @@ language your *installed* packs cover.
   connection silently drops commits). Turn auto-insert off in Settings and
   the bubble offers Insert/Copy instead
 - With a **streaming pack** selected and live insertion on (Settings), text
-  appears in the field *as you speak* — provisional hypotheses via composing
-  text when the field supports it, delta-commits otherwise — then
-  finalizes under the same guard on release. The keyboard bar stays
-  offline-final for now
+  appears in the field *as you speak* — provisional hypotheses inserted as
+  guarded deltas (the Accessibility input connection has no composing-text
+  API) — then finalizes under the same guard on release. The keyboard bar
+  stays offline-final for now
 
 ### Many engines, one small APK
 
@@ -106,7 +217,8 @@ backlog spike, documented in [`docs/SETTINGS_INVENTORY.md`](docs/SETTINGS_INVENT
 - **Silence rules** — keyboard auto-stop after 0.9/1.5/3 s of quiet (or off);
   floating-mic quiet-stop off/3 s/6 s
 - **Floating auto-insert** on/off · **Clean up speech** (English hesitation
-  removal, language-gated) · **Theme** system/light/dark
+  removal, language-gated) · **Theme** system/light/dark · **Live insertion**
+  while streaming on/off
 - **UI in 6 languages, bundled**: English, العربية, 中文， Français, Русский,
   Español (Arabic RTL layouts included). The interface follows your system
   (or per-app) language; anything untranslated falls back to English
@@ -119,10 +231,10 @@ insertion. A configurable small-model post-processing stage (local ONNX or
 your own remote endpoint) is planned as a future, explicitly opt-in step —
 see the wishlist.
 
-## Quick start
+## Build from source
 
-**Build** (JDK 17+ or Android Studio's bundled JBR; Android SDK 35;
-arm64 device/emulator for the native tinyasr library):
+**You need:** JDK 17+ (or Android Studio's bundled JBR), Android SDK 35,
+and an arm64 device/emulator for the native tinyasr library.
 
 ```powershell
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"  # your JDK
@@ -131,21 +243,15 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"  # your JDK
 ```
 
 `local.properties` (SDK path) is machine-local and git-ignored. Unit tests:
-`.\gradlew.bat :feature-floating:testDebugUnitTest :text-rules:test :model-manager:test`
 
-**Use:**
+```powershell
+.\gradlew.bat :feature-floating:testDebugUnitTest :text-rules:test :model-manager:test
+```
 
-1. Open Murrscribe → **Model setup**: pick your spoken language, download
-   the pack that covers it (verified, resumable; a few dozen MB for
-   tinyasr, up to ~1 GB for the largest Sherpa packs).
-2. Enable **Murrscribe keyboard** in Android's input-method settings and
-   select it (globe key / keyboard switcher).
-3. Optional floating mic: enable **Murrscribe floating mic** in
-   Accessibility settings and allow the overlay. Tap a text field in any
-   app — the bubble appears beside your keyboard.
-
-The only network use is downloading model packs and refreshing the catalog
-index. Dictation itself is fully offline.
+Then install `app/build/outputs/apk/debug/app-debug.apk` (e.g.
+`adb install -r app\build\outputs\apk\debug\app-debug.apk`) and follow
+[Try it](#try-it-android) above. The only network use is downloading model
+packs and refreshing the catalog index. Dictation itself is fully offline.
 
 ## Module map (separation first, on purpose)
 
@@ -214,3 +320,9 @@ This app stands on other people's work, gratefully:
   (SenseVoice, Paraformer, Fun-ASR Nano), DataoceanAI (Dolphin), k2-fsa
   icefall (Zipformer), Sber (GigaAM), Cohere (Transcribe), Alphacep (Vosk
   RU export) — each pack's licence is recorded in its catalog entry.
+- App artwork (owner-provided): the wide splash (`assets/splash.jpg`, the
+  banner above), the vertical splash source
+  (`assets/splash-vertical-source.webp`, compressed to the full-screen
+  in-app launch splash by `scripts/generate_splash_image.py`), and the
+  app icon (`assets/murrscribe-icon.svg`, traced from owner-provided
+  source artwork by `scripts/generate_logo_assets.py`).

@@ -4,9 +4,13 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.graphics.Color
 import android.os.Bundle
 import android.provider.Settings
+import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.murrscribe.asr.TinyAsr
@@ -32,6 +36,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        showLaunchSplash(savedInstanceState)
         findViewById<android.view.View>(R.id.root).applySystemBarInsets()
         status = findViewById(R.id.status)
         fakeResult = findViewById(R.id.fakeResult)
@@ -72,6 +77,59 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         refreshStatus()
+    }
+
+    /**
+     * In-app launch splash (owner call): the vertical splash art
+     * full-screen (centre-crop) for a beat on cold start, then fade into
+     * Main. The wide assets/splash.jpg is the README banner; the vertical
+     * source (assets/splash-vertical-source.webp, compressed by
+     * scripts/generate_splash_image.py) is the in-app full-screen art.
+     * The platform splash (black + cat icon, values-v31) covers the time
+     * before the first frame; its photo slots circle-crop artwork, which
+     * is why the full-screen art lives here instead. Skipped on recreation
+     * (rotation etc. must not replay it).
+     */
+    private fun showLaunchSplash(savedInstanceState: Bundle?) {
+        if (savedInstanceState != null) return
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            isClickable = true
+            isFocusable = true
+            importantForAccessibility =
+                android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        val art = ImageView(this).apply {
+            setImageResource(R.drawable.splash_art_vertical)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = null
+        }
+        overlay.addView(
+            art,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        val content = findViewById<ViewGroup>(android.R.id.content)
+        content.addView(
+            overlay,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        overlay.bringToFront()
+        overlay.postDelayed(
+            {
+                overlay.animate()
+                    .alpha(0f)
+                    .setDuration(SPLASH_FADE_MS)
+                    .withEndAction { (overlay.parent as? ViewGroup)?.removeView(overlay) }
+                    .start()
+            },
+            SPLASH_VISIBLE_MS,
+        )
     }
 
     override fun onResume() {
@@ -172,5 +230,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val REQUEST_MIC = 1
+        private const val SPLASH_VISIBLE_MS = 900L
+        private const val SPLASH_FADE_MS = 220L
     }
 }

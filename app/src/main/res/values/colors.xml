@@ -12,6 +12,8 @@
     <color name="murrscribe_success">#146C2E</color>
     <color name="murrscribe_warning">#8C4A00</color>
     <color name="murrscribe_coral">#FF6B57</color>
+    <!-- Adaptive launcher icon background: pure black (owner spec) -->
+    <color name="ic_launcher_background">#000000</color>
     <!-- Compat names used by the ported Whisper+ bar drawables -->
     <color name="colorAccent">#A81C1C</color>
     <color name="colorAccentDark">#7F1010</color>

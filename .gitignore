@@ -19,5 +19,9 @@ captures/
 models/
 asr-models/
 
+# Owner-provided logo source (unmodified brand artwork we traced from;
+# the derived assets/murrscribe-icon.svg is committed, this original is not)
+assets/murrscribe-logo-source.webp
+
 # Downstream engines fetched by pinned scripts (see module READMEs)
 engine-sherpa/libs/*.aar

@@ -30,10 +30,10 @@ it, and rebuilds the pack list in place.
 
 ## Notes
 
-- **One-time URL fix on publish:** `RemoteCatalog.INDEX_URL` currently
-  points at `raw.githubusercontent.com/murrscribe/murrscribe/main/catalog.json`
-  as a placeholder (owner/repo `murrscribe/murrscribe`). When the GitHub
-  repo is created, set the const to the real owner/repo — until then every
+- **Published repo URL:** `RemoteCatalog.INDEX_URL` points at
+  `raw.githubusercontent.com/lirrensi/murrscribe/main/catalog.json`
+  (repo `lirrensi/murrscribe`, branch `main`). If the repo or its default
+  branch ever moves, update the const — until the first push lands, every
   fetch 404s and the app silently uses the bundled catalog, by design.
 - Format: `{"indexVersion":1,"packs":[{id, engineId, family, displayName,
   languages[], section, minRamMb, license, files[{name, sizeBytes, sha256,

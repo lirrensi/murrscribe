@@ -13,4 +13,12 @@
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
     </style>
+
+    <!-- Launch splash (MainActivity): banner art on black while the first
+         frame loads. Pre-31 uses windowBackground; values-v31 adds the
+         platform SplashScreen attributes. Inherits everything else from
+         the app theme, so remaining as the activity theme is harmless. -->
+    <style name="Theme.Murrscribe.Splash" parent="Theme.Murrscribe">
+        <item name="android:windowBackground">@drawable/splash_banner</item>
+    </style>
 </resources>

@@ -28,10 +28,10 @@ import java.net.URL
  */
 object RemoteCatalog {
 
-    // TODO(owner): point at the real GitHub repo once published (the repo
-    // has no remote yet). Keep the path in sync with catalog.json at root.
+    // GitHub repo: lirrensi/murrscribe, default branch main. Keep this path
+    // in sync with catalog.json at the repo root (see docs/CATALOG_INDEX.md).
     const val INDEX_URL =
-        "https://raw.githubusercontent.com/murrscribe/murrscribe/main/catalog.json"
+        "https://raw.githubusercontent.com/lirrensi/murrscribe/main/catalog.json"
 
     private const val CACHE_FILE = "catalog_index.json"
     private const val TAG = "MurrRemoteCatalog"

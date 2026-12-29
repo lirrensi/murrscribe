@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ platform splash: black background with the red cat
+         icon (the animated-icon slot circle-crops artwork, so the full
+         splash banner is shown by MainActivity's in-app launch splash
+         instead). Pre-31 uses the windowBackground composed bitmap in
+         values/themes.xml; qualified styles replace wholesale, so
+         windowBackground is repeated here. -->
+    <style name="Theme.Murrscribe.Splash" parent="Theme.Murrscribe">
+        <item name="android:windowBackground">@drawable/splash_banner</item>
+        <item name="android:windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
+    </style>
+</resources>
