@@ -73,7 +73,7 @@ class WaveView(context: Context, holeDp: Float = 0f, private val small: Boolean 
         }
         var i = 0
         while (true) {
-            val x = hole + if (hole == 0f) 0f else gap + i * (bar + gap)
+            val x = waveBarX(i, hole, gap, bar)
             if (x > cx - bar || x < 0) break
             val half = room * height(i, now, moving)
             val fade = if (small) 1f else 1f - x / cx
@@ -93,3 +93,13 @@ class WaveView(context: Context, holeDp: Float = 0f, private val small: Boolean 
         val MINT = 0xff8eddbb.toInt()
     }
 }
+
+/**
+ * X offset of bar [i] from the center. Regression note (ANR 2026-12-29):
+ * the Java original is `hole + (hole == 0 ? 0 : gap) + i * (bar + gap)` —
+ * the `i` term sits OUTSIDE the conditional. Dropping those parentheses in
+ * the Kotlin port made x constant 0 when hole==0 and the draw loop
+ * infinite (main thread ANR on the first Listening frame).
+ */
+internal fun waveBarX(i: Int, hole: Float, gap: Float, bar: Float): Float =
+    hole + (if (hole == 0f) 0f else gap) + i * (bar + gap)
