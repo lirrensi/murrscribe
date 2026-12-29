@@ -605,8 +605,16 @@ class MurrscribeAccessibilityService : AccessibilityService() {
         layout = params
         val prefs = getSharedPreferences("bubble", MODE_PRIVATE)
         steady = prefs.getBoolean("steady", false)
-        dragSlop = dp(if (steady) 48 else 12).toFloat()
-        gestures = if (steady) GestureMachine.steady(dragSlop) else GestureMachine(350, dragSlop)
+        // Owner call (2026-12-29): hold forgiveness is generous (36dp of
+        // drift before a press means "move the bubble"), and cancelling a
+        // hold needs a deliberate 80dp pull — drift while recording never
+        // cancels and never drags the bubble (see GestureMachine).
+        dragSlop = dp(if (steady) 48 else 36).toFloat()
+        gestures = if (steady) {
+            GestureMachine.steady(dragSlop)
+        } else {
+            GestureMachine(350, dragSlop, dp(80).toFloat())
+        }
         val screenWidth = screenWidth()
         rightEdge = prefs.getBoolean("right", prefs.getInt("x", screenWidth) >= screenWidth / 2)
         pinToEdge()
@@ -734,6 +742,7 @@ class MurrscribeAccessibilityService : AccessibilityService() {
                     dragging = false
                     if (!beginGesture(now, x, y)) return false
                     isPressed = true
+                    mic?.cancelArmed = false
                     downX = x
                     downY = y
                     startX = layout?.x ?: 0
@@ -742,11 +751,12 @@ class MurrscribeAccessibilityService : AccessibilityService() {
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (hypot((x - downX).toDouble(), (y - downY).toDouble()) > dragSlop) {
+                    dispatch(machine.onMove(now, x, y))
+                    if (machine.isDragging()) {
                         dragging = true
                         handler.removeCallbacks(held)
                     }
-                    dispatch(machine.onMove(now, x, y))
+                    mic?.cancelArmed = machine.isCancelArmed()
                     if (dragging) {
                         val params = layout ?: return true
                         params.x = startX + (if (rightEdge) downX - x else x - downX).toInt()
@@ -758,6 +768,7 @@ class MurrscribeAccessibilityService : AccessibilityService() {
                 }
                 MotionEvent.ACTION_UP -> {
                     isPressed = false
+                    mic?.cancelArmed = false
                     handler.removeCallbacks(held)
                     tap = machine.onUp(now, x, y)
                     if (tap?.action != GestureMachine.Action.NONE) performClick()
@@ -788,6 +799,7 @@ class MurrscribeAccessibilityService : AccessibilityService() {
                     if (steady) return true
                     // Falls through to cancel.
                     isPressed = false
+                    mic?.cancelArmed = false
                     dragging = false
                     handler.removeCallbacks(held)
                     if (machine.onCancel(now).action == GestureMachine.Action.CANCEL) {
@@ -797,6 +809,7 @@ class MurrscribeAccessibilityService : AccessibilityService() {
                 }
                 MotionEvent.ACTION_CANCEL -> {
                     isPressed = false
+                    mic?.cancelArmed = false
                     dragging = false
                     handler.removeCallbacks(held)
                     if (machine.onCancel(now).action == GestureMachine.Action.CANCEL) {

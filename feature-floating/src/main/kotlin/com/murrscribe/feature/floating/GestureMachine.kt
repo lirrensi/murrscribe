@@ -1,14 +1,19 @@
 package com.murrscribe.feature.floating
 
 /**
- * Adapted from HumType's `GestureMachine` (MIT, see HUMTYPE-LICENSE.txt):
- * pure pointer gesture interpretation; the controller owns actual
- * recording state. Tap toggles, holding `holdThresholdMillis` is
- * push-to-talk, dragging past the slop moves the bubble instead.
+ * Adapted from HumType's `GestureMachine` (MIT, see HUMTYPE-LICENSE.txt),
+ * with owner-requested hold semantics (2026-12-29): tap toggles recording;
+ * holding [holdThresholdMillis] is push-to-talk. While holding, finger
+ * drift is *forgiven* — it neither cancels nor drags the bubble — and
+ * releasing means done (STOP). Cancelling requires an explicit, far pull
+ * past [cancelPullPx] from the down point ("cancel-armed" while out there,
+ * disarmed by coming back); releasing out there cancels. Before the hold
+ * fires, drifting past [dragSlopPx] still means "move the bubble".
  */
 class GestureMachine(
     private val holdThresholdMillis: Long,
     private val dragSlopPx: Float,
+    private val cancelPullPx: Float,
     private val guardMs: Long = 500,
     private val steady: Boolean = false,
 ) {
@@ -16,12 +21,14 @@ class GestureMachine(
 
     data class Event(val action: Action, val target: DestinationSnapshot?)
 
-    constructor(holdThresholdMillis: Long, dragSlopPx: Float) : this(holdThresholdMillis, dragSlopPx, 500, false)
+    constructor(holdThresholdMillis: Long, dragSlopPx: Float) :
+        this(holdThresholdMillis, dragSlopPx, dragSlopPx * 2f, 500, false)
 
     private var down = false
     private var alreadyRecording = false
     private var holdStarted = false
     private var dragged = false
+    private var cancelArmed = false
     private var lastFinish: Long = -guardMs
     private var toggleStart: Long = -guardMs
     private var downTime = 0L
@@ -30,7 +37,10 @@ class GestureMachine(
     private var initialTarget: DestinationSnapshot? = null
 
     init {
-        require(holdThresholdMillis > 0 && dragSlopPx.isFinite() && dragSlopPx >= 0) {
+        require(
+            holdThresholdMillis > 0 && dragSlopPx.isFinite() && dragSlopPx >= 0 &&
+                cancelPullPx.isFinite() && cancelPullPx >= dragSlopPx,
+        ) {
             "Invalid gesture thresholds"
         }
     }
@@ -56,6 +66,7 @@ class GestureMachine(
         this.alreadyRecording = alreadyRecording
         holdStarted = false
         dragged = false
+        cancelArmed = false
         initialTarget = target
         return NONE_EVENT
     }
@@ -65,16 +76,18 @@ class GestureMachine(
         if (!down) return NONE_EVENT
         if (time < downTime || !x.isFinite() || !y.isFinite()) return onCancel(time)
         if (dragged) return NONE_EVENT
-        val dx = x.toDouble() - downX.toDouble()
-        val dy = y.toDouble() - downY.toDouble()
-        val slopSq = dragSlopPx.toDouble() * dragSlopPx.toDouble()
-        if (dx * dx + dy * dy > slopSq) {
+        val distSq = distSq(x, y)
+        val recording = holdStarted || alreadyRecording
+        if (recording) {
+            // Holding (or a press while toggle-recording): drift is forgiven.
+            // Only a far pull arms cancel — and coming back disarms it.
+            // Never cancels, never turns into a bubble drag, from here.
+            cancelArmed = distSq > cancelPullSq()
+            return NONE_EVENT
+        }
+        if (distSq > slopSq()) {
+            // Pre-hold drift this far means "move the bubble".
             dragged = true
-            if (holdStarted) {
-                holdStarted = false
-                lastFinish = time
-                return Event(Action.CANCEL, initialTarget)
-            }
         }
         return NONE_EVENT
     }
@@ -94,10 +107,23 @@ class GestureMachine(
     @Synchronized
     fun onUp(time: Long, x: Float, y: Float): Event {
         if (!down) return NONE_EVENT
-        val movement = onMove(time, x, y)
-        if (movement.action == Action.CANCEL || !down || dragged) {
+        val recording = holdStarted || alreadyRecording
+        if (!dragged && recording) {
+            // Release point decides: out past the cancel pull = cancelled,
+            // anywhere else = done. (Coming back inside disarms.)
+            cancelArmed = distSq(x, y) > cancelPullSq()
+        } else if (!recording && distSq(x, y) > slopSq()) {
+            dragged = true
+        }
+        if (dragged) {
             reset()
-            return movement
+            return NONE_EVENT
+        }
+        if (cancelArmed && recording) {
+            lastFinish = time
+            val event = Event(Action.CANCEL, initialTarget)
+            reset()
+            return event
         }
         var action = if (holdStarted || alreadyRecording) Action.STOP else Action.START
         if (alreadyRecording && downTime - toggleStart < guardMs &&
@@ -120,6 +146,14 @@ class GestureMachine(
     @Synchronized
     fun tracking(): Boolean = down
 
+    /** True once a pre-hold press turned into a bubble drag. */
+    @Synchronized
+    fun isDragging(): Boolean = dragged
+
+    /** True while the finger is out past the cancel pull during recording. */
+    @Synchronized
+    fun isCancelArmed(): Boolean = cancelArmed
+
     @Synchronized
     fun onFinished(time: Long) {
         lastFinish = time
@@ -140,14 +174,24 @@ class GestureMachine(
         holdStarted = false
         alreadyRecording = false
         dragged = false
+        cancelArmed = false
         initialTarget = null
     }
+
+    private fun distSq(x: Float, y: Float): Double {
+        val dx = x.toDouble() - downX.toDouble()
+        val dy = y.toDouble() - downY.toDouble()
+        return dx * dx + dy * dy
+    }
+
+    private fun slopSq(): Double = dragSlopPx.toDouble() * dragSlopPx.toDouble()
+    private fun cancelPullSq(): Double = cancelPullPx.toDouble() * cancelPullPx.toDouble()
 
     companion object {
         private val NONE_EVENT = Event(Action.NONE, null)
 
         /** For hands that shake: a press of any length is one tap, nothing held. */
         fun steady(dragSlopPx: Float): GestureMachine =
-            GestureMachine(Long.MAX_VALUE, dragSlopPx, 1000, steady = true)
+            GestureMachine(Long.MAX_VALUE, dragSlopPx, dragSlopPx, 1000, steady = true)
     }
 }

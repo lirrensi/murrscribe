@@ -26,6 +26,19 @@ open class MicView(context: Context, private val sizeFraction: Float = 0.84f) : 
     var state: Int = IDLE
         private set
 
+    /**
+     * True while the holding finger is pulled out past the cancel distance:
+     * the disc turns red and shows ✗, so releasing *here* cancelling is
+     * visible before it happens. Sliding back disarms.
+     */
+    var cancelArmed: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
     private var ring = 0f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val box = RectF()
@@ -61,20 +74,30 @@ open class MicView(context: Context, private val sizeFraction: Float = 0.84f) : 
         if (state == LISTENING) {
             val level = FloatingHost.audioLevel
             ring += (level - ring) * if (level > ring) 0.5f else 0.12f
-            paint.color = CORAL
+            paint.color = if (cancelArmed) CANCEL_RED else CORAL
             paint.alpha = 80
             val haloRadius = disc + (full - disc) * if (moving) (0.25f + 0.75f * ring) else 0.6f
             canvas.drawCircle(cx, cy, haloRadius, paint)
         }
-        paint.color = when (state) {
-            IDLE -> MINT
-            WORKING -> WORKING_GREEN
+        paint.color = when {
+            cancelArmed && state == LISTENING -> CANCEL_RED
+            state == IDLE -> MINT
+            state == WORKING -> WORKING_GREEN
             else -> CORAL
         }
         paint.alpha = if (isEnabled) 255 else 90
         canvas.drawCircle(cx, cy, disc, paint)
 
-        if (state == LISTENING) {
+        if (state == LISTENING && cancelArmed) {
+            val half = disc * 0.32f
+            paint.color = INK
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = disc * 0.14f
+            paint.strokeCap = Paint.Cap.ROUND
+            canvas.drawLine(cx - half, cy - half, cx + half, cy + half, paint)
+            canvas.drawLine(cx + half, cy - half, cx - half, cy + half, paint)
+            paint.style = Paint.Style.FILL
+        } else if (state == LISTENING) {
             val half = disc * 0.3f
             box.set(cx - half, cy - half, cx + half, cy + half)
             paint.color = INK
@@ -116,6 +139,7 @@ open class MicView(context: Context, private val sizeFraction: Float = 0.84f) : 
         const val LISTENING = 2
         const val WORKING = 3
 
+        private val CANCEL_RED = 0xffe5484d.toInt()
         private val MINT = 0xff8eddbb.toInt()
         private val CORAL = 0xffff8a70.toInt()
         private val INK = 0xff0d2019.toInt()
