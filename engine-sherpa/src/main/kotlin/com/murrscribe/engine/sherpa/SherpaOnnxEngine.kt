@@ -198,6 +198,7 @@ class SherpaOnnxEngine : AsrEngine {
     @Volatile private var recognizer: OfflineRecognizer? = null
     @Volatile private var packLanguages: List<String> = emptyList()
     @Volatile private var packFamily: String? = null
+    @Volatile private var loadedKey: String? = null
 
     override fun supportsLanguage(language: String): Boolean =
         packLanguages.isEmpty() ||
@@ -223,6 +224,12 @@ class SherpaOnnxEngine : AsrEngine {
             featureDimOverride = request.extras["featureDim"]?.toIntOrNull(),
             overrides = overrides,
         )
+        val key = listOf(
+            dir.absolutePath, config.family, config.modelType,
+            config.language ?: "", config.numThreads, config.featureDim,
+        ).joinToString("|")
+        if (key == loadedKey && recognizer != null) return // same pack already resident
+
         val missing = config.missingFiles()
         if (missing.isNotEmpty()) {
             throw AsrUnavailableException(
@@ -247,6 +254,7 @@ class SherpaOnnxEngine : AsrEngine {
         }
         withContext(Dispatchers.Default) { recognizer?.release() }
         recognizer = created
+        loadedKey = key
         packFamily = config.family
         packLanguages = request.extras["languages"]
             ?.split(",")?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }
@@ -309,6 +317,7 @@ class SherpaOnnxEngine : AsrEngine {
     override fun close() {
         recognizer?.release()
         recognizer = null
+        loadedKey = null
     }
 
     private fun deriveWords(tokens: Array<String>, timestamps: FloatArray): List<Word> {

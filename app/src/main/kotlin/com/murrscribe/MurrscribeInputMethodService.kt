@@ -99,7 +99,7 @@ class MurrscribeInputMethodService : InputMethodService() {
                 return@launch
             }
             try {
-                val (transcript, engineLabel) = graph.transcribeBest(samples, "en")
+                val (transcript, engineLabel) = graph.transcribeBest(samples)
                 val connection = currentInputConnection
                 if (connection == null) {
                     status.text = "No input connection: $transcript"

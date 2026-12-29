@@ -15,7 +15,7 @@ fun interface FloatingTranscriber {
 object FloatingHost {
     @Volatile var transcriber: FloatingTranscriber? = null
 
-    @Volatile var language: String? = "en"
+    @Volatile var language: String? = null // null = use the user's selected language
 
     @Volatile var isCapturing: Boolean = false
 

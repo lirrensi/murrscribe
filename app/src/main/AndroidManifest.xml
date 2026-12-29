@@ -26,6 +26,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".SetupActivity"
+            android:exported="false"
+            android:label="Model setup" />
+
         <!-- Door A: IME voice-bar keyboard (user enables/selects it in Android settings) -->
         <service
             android:name=".MurrscribeInputMethodService"

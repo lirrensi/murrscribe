@@ -2,6 +2,7 @@ package com.murrscribe.modelmanager
 
 import java.io.File
 import java.security.MessageDigest
+import java.util.zip.GZIPInputStream
 
 /**
  * Model-file storage primitives shared by every engine downloader:
@@ -29,6 +30,13 @@ object ModelStore {
         file.exists() &&
             file.length() == expectedSizeBytes &&
             sha256(file).equals(expectedSha256, ignoreCase = true)
+
+    /** Gunzips [sourceGz] into [target] (target's parent must exist). */
+    fun gunzip(sourceGz: File, target: File) {
+        GZIPInputStream(sourceGz.inputStream().buffered()).use { input ->
+            target.outputStream().use { out -> input.copyTo(out) }
+        }
+    }
 
     /**
      * Atomically installs [source] as `targetDir/fileName`. The source is

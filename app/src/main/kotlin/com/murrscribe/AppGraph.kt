@@ -2,9 +2,15 @@ package com.murrscribe
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import com.murrscribe.asr.TinyAsr
 import com.murrscribe.audio.AndroidAudioSource
+import com.murrscribe.core.AsrUnavailableException
+import com.murrscribe.core.DefaultCatalog
+import com.murrscribe.core.LoadRequest
+import com.murrscribe.core.ModelDescriptor
 import com.murrscribe.core.DictationCoordinator
+import com.murrscribe.core.Transcript
 import com.murrscribe.engine.fake.FakeAsrEngine
 import com.murrscribe.engine.remote.RemoteAsrEngine
 import com.murrscribe.engine.sherpa.SherpaOnnxEngine
@@ -12,6 +18,7 @@ import com.murrscribe.engine.tinyasr.TinyAsrEngine
 import com.murrscribe.feature.floating.FloatingHost
 import com.murrscribe.feature.floating.FloatingTranscriber
 import com.murrscribe.textrules.KotlinTextPostProcessor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -25,6 +32,21 @@ class AppGraph(private val context: Context) {
     val sherpaEngine = SherpaOnnxEngine()
     val remoteEngine = RemoteAsrEngine()
 
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences("murrscribe_setup", Context.MODE_PRIVATE)
+
+    var selectedPackId: String
+        get() = prefs.getString("selected_pack_id", null) ?: DefaultCatalog.DEFAULT_PACK_ID
+        set(value) {
+            prefs.edit().putString("selected_pack_id", value).apply()
+        }
+
+    var selectedLanguage: String
+        get() = prefs.getString("selected_language", null) ?: "en"
+        set(value) {
+            prefs.edit().putString("selected_language", value.lowercase()).apply()
+        }
+
     /**
      * Model storage lives OUTSIDE the APK (owner decision). We deliberately
      * keep the current app's external files dir so an in-place update on a
@@ -34,6 +56,17 @@ class AppGraph(private val context: Context) {
     fun modelsDir(): File =
         context.getExternalFilesDir(null) ?: File(context.filesDir, "models")
 
+    /** Pack layout: tinyasr packs under tinyasr/<id>/, sherpa under sherpa/<id>/. */
+    fun packDir(descriptor: ModelDescriptor): File = when (descriptor.engineId) {
+        "tinyasr" -> File(modelsDir(), "tinyasr/${descriptor.id}")
+        "sherpa-onnx" -> File(modelsDir(), "sherpa/${descriptor.id}")
+        else -> File(modelsDir(), descriptor.id)
+    }
+
+    fun packFiles(descriptor: ModelDescriptor): List<File> =
+        descriptor.files.map { File(packDir(descriptor), it.finalName) }
+
+    /** Legacy root location of the original Java app's tinyasr pack. */
     fun tinyModelFiles(): Pair<File, File> =
         File(modelsDir(), TinyAsr.MODEL_FILE) to File(modelsDir(), TinyAsr.VAD_FILE)
 
@@ -42,30 +75,110 @@ class AppGraph(private val context: Context) {
         return pack.length() > 0 && vad.length() > 0
     }
 
+    fun isPackInstalled(descriptor: ModelDescriptor): Boolean {
+        // Backward compat: the original app's root-level default pack counts.
+        if (descriptor.id == DefaultCatalog.DEFAULT_PACK_ID && tinyModelsPresent()) return true
+        val dir = packDir(descriptor)
+        if (!File(dir, ".ready").exists()) return false
+        return packFiles(descriptor).all { it.length() > 0 }
+    }
+
+    fun selectedPack(): ModelDescriptor =
+        DefaultCatalog.byId(selectedPackId) ?: DefaultCatalog.byId(DefaultCatalog.DEFAULT_PACK_ID)!!
+
     /** Coordinator wired with Kotlin text rules (raw fallback built in). */
     fun coordinatorFor(engine: com.murrscribe.core.AsrEngine): DictationCoordinator =
         DictationCoordinator(engine, KotlinTextPostProcessor())
 
+    private fun languageFor(pack: ModelDescriptor, hint: String?): String {
+        fun inPack(code: String?): Boolean {
+            if (code.isNullOrBlank() || code.equals("auto", ignoreCase = true)) return false
+            val base = code.substringBefore("-").substringBefore("_").lowercase()
+            return pack.languages.any {
+                it.equals(base, ignoreCase = true) || it.equals("auto", ignoreCase = true)
+            }
+        }
+        return when {
+            inPack(hint) -> hint!!
+            inPack(selectedLanguage) -> selectedLanguage
+            pack.languages.firstOrNull { !it.equals("auto", true) } != null ->
+                pack.languages.first { !it.equals("auto", true) }
+            else -> "en"
+        }
+    }
+
     /**
-     * The one engine-selection helper both doors share: Telegram tinyasr
-     * when its downloaded pack is present, otherwise the labelled fake.
-     * (Sherpa/remote selection by language+catalog joins here later.)
+     * The one engine-selection helper both doors share:
+     * selected pack first, then any installed pack (tinyasr default first),
+     * finally the labelled fake. [language] hint wins when the pack covers
+     * it; otherwise the user's selected language is used.
      */
     suspend fun transcribeBest(
         samples: ShortArray,
-        language: String = "en",
-    ): Pair<com.murrscribe.core.Transcript, String> =
-        withContext(Dispatchers.Default) {
-            if (tinyModelsPresent()) {
-                val (pack, vad) = tinyModelFiles()
-                tinyAsrEngine.load(com.murrscribe.core.LoadRequest(
-                    pack.absolutePath, vad.absolutePath, language,
-                ))
-                coordinatorFor(tinyAsrEngine).transcribe(samples, language) to "tinyasr"
-            } else {
-                coordinatorFor(fakeEngine).transcribe(samples, language) to "fake (no model pack yet)"
+        language: String? = null,
+    ): Pair<Transcript, String> {
+        val candidates = buildList {
+            add(selectedPack())
+            DefaultCatalog.packs.filter { isPackInstalled(it) }.forEach { add(it) }
+        }.distinctBy { it.id }
+
+        var lastError: Exception? = null
+        for (pack in candidates) {
+            if (!isPackInstalled(pack)) continue
+            val lang = languageFor(pack, language)
+            try {
+                val transcript = withContext(Dispatchers.Default) {
+                    when (pack.engineId) {
+                        "tinyasr" -> {
+                            val (packFile, vadFile) = tinyPathsFor(pack)
+                            tinyAsrEngine.load(LoadRequest(packFile.absolutePath, vadFile.absolutePath, lang))
+                            coordinatorFor(tinyAsrEngine).transcribe(samples, lang)
+                        }
+                        "sherpa-onnx" -> {
+                            val dir = packDir(pack)
+                            sherpaEngine.load(
+                                LoadRequest(
+                                    modelPath = dir.absolutePath,
+                                    language = lang,
+                                    packDir = dir.absolutePath,
+                                    family = pack.family,
+                                    extras = mapOf(
+                                        "languages" to pack.languages.joinToString(","),
+                                    ),
+                                ),
+                            )
+                            coordinatorFor(sherpaEngine).transcribe(samples, lang)
+                        }
+                        else -> throw AsrUnavailableException("unsupported pack engine ${pack.engineId}")
+                    }
+                }
+                return transcript to pack.displayName
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+                continue
             }
         }
+        val fake = withContext(Dispatchers.Default) {
+            coordinatorFor(fakeEngine).transcribe(samples, language ?: selectedLanguage)
+        }
+        val suffix = lastError?.message?.let { " (last error: $it)" } ?: ""
+        return fake to "fake (no usable model pack installed$suffix)"
+    }
+
+    private fun tinyPathsFor(pack: ModelDescriptor): Pair<File, File> {
+        val dir = packDir(pack)
+        val packFile = pack.files.firstOrNull { it.finalName.endsWith(".tzf") }
+            ?.let { File(dir, it.finalName) }
+        val vadFile = pack.files.firstOrNull { it.finalName == TinyAsr.VAD_FILE }
+            ?.let { File(dir, it.finalName) }
+        if (packFile != null && vadFile != null && packFile.length() > 0 && vadFile.length() > 0) {
+            return packFile to vadFile
+        }
+        // Legacy root pack (pre-rewrite downloads).
+        return tinyModelFiles()
+    }
 }
 
 class MurrscribeApplication : Application() {
@@ -77,7 +190,7 @@ class MurrscribeApplication : Application() {
         graph = AppGraph(this)
         // Floating door (feature module) transcribes through the same graph.
         FloatingHost.transcriber = FloatingTranscriber { samples, language ->
-            graph.transcribeBest(samples, language ?: "en").first.text
+            graph.transcribeBest(samples, language).first.text
         }
     }
 }

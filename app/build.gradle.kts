@@ -11,8 +11,9 @@ android {
         applicationId = "com.murrscribe"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-skeleton"
+        // Forward-only vs the Java prototype (versionCode 21) it replaces.
+        versionCode = 22
+        versionName = "0.1.0"
         ndk { abiFilters += "arm64-v8a" }
     }
 

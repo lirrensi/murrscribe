@@ -31,6 +31,9 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btnKeyboardSettings).setOnClickListener {
             startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         }
+        findViewById<Button>(R.id.btnSetup).setOnClickListener {
+            startActivity(Intent(this, SetupActivity::class.java))
+        }
         findViewById<Button>(R.id.btnA11ySettings).setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
@@ -79,7 +82,8 @@ class MainActivity : Activity() {
             tinyasr native version: ${TinyAsr.version()} (7 expected, -1 = unavailable)
             tinyasr models: $tiny
             Models dir: ${graph.modelsDir().absolutePath}
-            Sherpa: ${graph.sherpaEngine.displayName} [${if (graph.sherpaEngine.isAvailable) "ready" else "spike pending"}]
+            Sherpa: ${graph.sherpaEngine.displayName} [${if (graph.sherpaEngine.isAvailable) "ready" else "unavailable"}]
+            Selected pack: ${graph.selectedPack().displayName} (language: ${graph.selectedLanguage})
         """.trimIndent()
     }
 

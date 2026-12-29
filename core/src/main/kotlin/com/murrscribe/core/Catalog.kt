@@ -2,11 +2,23 @@ package com.murrscribe.core
 
 /** One downloadable file belonging to a model pack. */
 data class ModelFile(
+    /** File name as published (e.g. "en-ru-uk.tzf.gz"). */
     val name: String,
+    /** Published/download size in bytes (the .gz size when [gunzip]). */
     val sizeBytes: Long,
+    /** SHA-256 of the *downloaded* file, or "" to verify size only. */
     val sha256: String,
     val url: String,
-)
+    /** Gunzip after verified download; installed under [finalName]. */
+    val gunzip: Boolean = false,
+    /** Installed file name override; empty = derive from [name]. */
+    val installName: String = "",
+) {
+    val finalName: String
+        get() = installName.ifEmpty {
+            if (gunzip && name.endsWith(".gz")) name.dropLast(3) else name
+        }
+}
 
 /**
  * A source-agnostic catalog descriptor for one downloadable model pack

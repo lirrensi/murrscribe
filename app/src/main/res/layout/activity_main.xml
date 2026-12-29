@@ -2,6 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="#FFFFFF"
     android:orientation="vertical"
     android:padding="24dp">
 
@@ -9,6 +10,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Murrscribe"
+        android:textColor="#000000"
         android:textSize="28sp"
         android:textStyle="bold" />
 
@@ -17,6 +19,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
+        android:textColor="#000000"
         android:text="Starting…" />
 
     <Button
@@ -32,6 +35,13 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="Enable Murrscribe keyboard (Android settings)" />
+
+    <Button
+        android:id="@+id/btnSetup"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Model setup (download packs)" />
 
     <Button
         android:id="@+id/btnA11ySettings"
