@@ -148,6 +148,16 @@ class SettingsActivity : AppCompatActivity() {
             graph.floatingAutoInsert = on
             graph.syncFloatingSettings()
         }
+        divider(floatCard)
+        switchRow(
+            floatCard,
+            getString(R.string.set_liveinsert),
+            getString(R.string.set_liveinsert_sub),
+            graph.floatingLiveInsert,
+        ) { on ->
+            graph.floatingLiveInsert = on
+            graph.syncFloatingSettings()
+        }
 
         // ------------------------------------------------ writing
         section(getString(R.string.sec_writing))

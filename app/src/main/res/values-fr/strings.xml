@@ -140,4 +140,6 @@
     <string name="ime_status_too_short">Trop court — maintenez le micro pendant que vous parlez</string>
     <string name="ime_status_no_speech">Aucune parole entendue</string>
     <string name="ime_status_error">Erreur : %1$s</string>
+    <string name="set_liveinsert">Insertion en direct pendant le streaming</string>
+    <string name="set_liveinsert_sub">Les packs streaming insèrent le texte provisoire pendant que vous parlez. Désactivé = insertion du texte final uniquement, comme avant.</string>
 </resources>

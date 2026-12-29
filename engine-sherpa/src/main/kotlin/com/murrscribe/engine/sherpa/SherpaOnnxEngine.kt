@@ -15,6 +15,10 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
+import com.k2fsa.sherpa.onnx.OnlineModelConfig
+import com.k2fsa.sherpa.onnx.OnlineRecognizer
+import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.OfflineZipformerCtcModelConfig
 import com.murrscribe.core.AsrEngine
 import com.murrscribe.core.AsrSession
@@ -196,6 +200,8 @@ class SherpaOnnxEngine : AsrEngine {
         }
 
     @Volatile private var recognizer: OfflineRecognizer? = null
+    @Volatile private var onlineRecognizer: OnlineRecognizer? = null
+    @Volatile private var onlineKey: String? = null
     @Volatile private var packLanguages: List<String> = emptyList()
     @Volatile private var packFamily: String? = null
     @Volatile private var loadedKey: String? = null
@@ -212,6 +218,10 @@ class SherpaOnnxEngine : AsrEngine {
         val familyRaw = request.family
             ?: request.extras["family"]
             ?: SherpaPackConfig.inferFamily(dir)
+        if (SherpaPackConfig.normalizeFamily(familyRaw).startsWith("streaming")) {
+            loadOnline(dir, familyRaw, request)
+            return
+        }
         val overrides = request.extras.filterKeys {
             it in SherpaPackConfig.ROLE_KEYS || it == "tokens"
         }
@@ -318,6 +328,80 @@ class SherpaOnnxEngine : AsrEngine {
         recognizer?.release()
         recognizer = null
         loadedKey = null
+        onlineRecognizer?.release()
+        onlineRecognizer = null
+        onlineKey = null
+    }
+
+    // --- streaming (online) packs -------------------------------------------
+
+    override val supportsStreaming: Boolean
+        get() = onlineRecognizer != null
+
+    override suspend fun newStreamingSession(language: String?): AsrSession {
+        val engine = onlineRecognizer
+            ?: throw AsrUnavailableException(
+                "sherpa online recognizer not loaded (download a streaming pack in Setup)",
+            )
+        val stream = withContext(Dispatchers.Default) { engine.createStream() }
+        return SherpaStreamingSession(engine, stream, language)
+    }
+
+    private suspend fun loadOnline(dir: File, familyRaw: String, request: LoadRequest) {
+        val fam = SherpaPackConfig.normalizeFamily(familyRaw)
+        val modelType = when {
+            fam.contains("zipformer2") -> "zipformer2"
+            fam.contains("nemo") -> "nemo_transducer"
+            else -> throw AsrUnavailableException("sherpa: unsupported streaming family '$familyRaw'")
+        }
+        fun findFile(vararg needles: String): File? =
+            dir.listFiles().orEmpty()
+                .filter { f -> needles.any { f.name.lowercase().contains(it) } }
+                .sortedWith(
+                    compareBy(
+                        { f: File -> if (f.name.contains("int8")) 0 else 1 },
+                        { it.name },
+                    ),
+                )
+                .firstOrNull()
+        val encoder = findFile("encoder") ?: throw AsrUnavailableException("sherpa streaming: no encoder in ${dir.name}")
+        val decoder = findFile("decoder") ?: throw AsrUnavailableException("sherpa streaming: no decoder in ${dir.name}")
+        val joiner = findFile("joiner") ?: throw AsrUnavailableException("sherpa streaming: no joiner in ${dir.name}")
+        val tokens = findFile("tokens") ?: throw AsrUnavailableException("sherpa streaming: no tokens in ${dir.name}")
+        val key = listOf(dir.absolutePath, fam, modelType).joinToString("|")
+        if (key == onlineKey && onlineRecognizer != null) return
+        val created = withContext(Dispatchers.Default) {
+            try {
+                OnlineRecognizer(
+                    null,
+                    OnlineRecognizerConfig(
+                        featConfig = FeatureConfig(sampleRate = 16_000, featureDim = 80),
+                        modelConfig = OnlineModelConfig(
+                            transducer = OnlineTransducerModelConfig(
+                                encoder = encoder.absolutePath,
+                                decoder = decoder.absolutePath,
+                                joiner = joiner.absolutePath,
+                            ),
+                            tokens = tokens.absolutePath,
+                            numThreads = 2,
+                            modelType = modelType,
+                        ),
+                        enableEndpoint = false,
+                        decodingMethod = "greedy_search",
+                    ),
+                )
+            } catch (e: Throwable) {
+                throw AsrUnavailableException("sherpa online recognizer creation failed: ${e.message}")
+            }
+        }
+        withContext(Dispatchers.Default) { onlineRecognizer?.release() }
+        onlineRecognizer = created
+        onlineKey = key
+        packFamily = fam
+        packLanguages = request.extras["languages"]
+            ?.split(",")?.map { it.trim().lowercase() }?.filter { it.isNotEmpty() }
+            ?: listOfNotNull(request.language?.lowercase())
+        Log.d(TAG, "sherpa ONLINE pack loaded: family=$fam modelType=$modelType dir=${dir.name}")
     }
 
     private fun deriveWords(tokens: Array<String>, timestamps: FloatArray): List<Word> {

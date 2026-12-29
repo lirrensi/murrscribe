@@ -45,13 +45,18 @@ language your *installed* packs cover.
   content polling; clipboard-paste fallback only for fields whose input
   connection silently drops commits). Turn auto-insert off in Settings and
   the bubble offers Insert/Copy instead
+- With a **streaming pack** selected and live insertion on (Settings), text
+  appears in the field *as you speak* — provisional hypotheses via composing
+  text when the field supports it, delta-commits otherwise — then
+  finalizes under the same guard on release. The keyboard bar stays
+  offline-final for now
 
 ### Many engines, one small APK
 
 The APK contains **no model weights** (~50 MB incl. runtimes). Every model
 is an opt-in, checksum-verified download stored outside the APK, usable
 offline afterwards (airplane mode included). The bundled catalog has
-**75 packs**, grouped in Setup → Model setup by family section:
+**77 packs**, grouped in Setup → Model setup by family section:
 
 | Section | Packs | Notes |
 |---|---|---|
@@ -63,6 +68,7 @@ offline afterwards (airplane mode included). The bundled catalog has
 | **Sherpa-ONNX · Dolphin** | 2 | base zh/en; small = 40 Eastern languages |
 | **Sherpa-ONNX · Zipformer** | 10 | en, ru, zh-CTC + per-language TinyASR-Zipformer |
 | **Sherpa-ONNX · NeMo / Parakeet** | 7 | Parakeet TDT 0.6B v2/v3 + 110M (large, RAM-gated), Fast-Conformer 10-language transducer/CTC, GigaAM v3 Russian + v4 ru/en |
+| **Sherpa-ONNX · Streaming (live)** | 2 | Streaming Zipformer EN + RU small — live partial insertion in the floating bubble |
 | **Sherpa-ONNX · Canary & Cohere** | 2 | Canary 180M Flash (en/es/de/fr), Cohere Transcribe 2.0 Nano (14 languages, large) |
 
 Engines behind the catalog: **Telegram tinyasr** (default; tiny, fast,

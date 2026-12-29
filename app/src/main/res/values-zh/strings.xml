@@ -140,4 +140,6 @@
     <string name="ime_status_too_short">太短——说话时按住麦克风</string>
     <string name="ime_status_no_speech">未听到语音</string>
     <string name="ime_status_error">错误：%1$s</string>
+    <string name="set_liveinsert">流式实时插入</string>
+    <string name="set_liveinsert_sub">流式模型包会在您说话时插入临时文本。关闭 = 仅插入最终文本，与之前一样。</string>
 </resources>

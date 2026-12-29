@@ -140,4 +140,6 @@
     <string name="ime_status_too_short">قصير جداً — اضغط مطولاً على الميكروفون أثناء التحدث</string>
     <string name="ime_status_no_speech">لم يُسمع كلام</string>
     <string name="ime_status_error">خطأ: %1$s</string>
+    <string name="set_liveinsert">الإدراج المباشر أثناء البث</string>
+    <string name="set_liveinsert_sub">تدرج الحزم المتدفقة النص المؤقت أثناء تحدثك. إيقاف = إدراج النص النهائي فقط، كما في السابق.</string>
 </resources>

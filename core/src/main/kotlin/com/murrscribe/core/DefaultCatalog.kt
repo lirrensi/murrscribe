@@ -37,6 +37,7 @@ object DefaultCatalog {
     const val SECTION_DOLPHIN = "Sherpa-ONNX · Dolphin"
     const val SECTION_ZIPFORMER = "Sherpa-ONNX · Zipformer"
     const val SECTION_NEMO = "Sherpa-ONNX · NeMo / Parakeet"
+    const val SECTION_STREAMING = "Sherpa-ONNX · Streaming (live)"
     const val SECTION_CANARY_COHERE = "Sherpa-ONNX · Canary & Cohere"
 
     private const val TINY_BASE =
@@ -81,6 +82,7 @@ object DefaultCatalog {
         files: List<Triple<String, Long, String>>,
         minRamMb: Int,
         license: String,
+        streaming: Boolean = false,
     ) = ModelDescriptor(
         id = id,
         engineId = "sherpa-onnx",
@@ -91,6 +93,7 @@ object DefaultCatalog {
         minRamMb = minRamMb,
         license = license,
         section = section,
+        streaming = streaming,
     )
 
     private fun whisperPack(
@@ -953,6 +956,42 @@ object DefaultCatalog {
             ),
             minRamMb = 2048,
             license = "GigaAM v4 (MIT)",
+        ),
+
+        // ---- Sherpa-ONNX · Streaming (live, floating door) ----
+        sherpaPack(
+            id = "sherpa-streaming-zipformer-en",
+            section = SECTION_STREAMING,
+            family = "streaming-zipformer2",
+            displayName = "Streaming Zipformer (Sherpa-ONNX, English, live)",
+            languages = listOf("en"),
+            repo = "sherpa-onnx-streaming-zipformer-en-2023-06-26",
+            files = listOf(
+                Triple("encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx", 71_083_163L, "563fde436d16cf7607cf408cd6b30909819d03162652ef389c2450ced3f45ac1"),
+                Triple("decoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx", 1_307_236L, "98da299f471e38bb4e1a8df579b8cc9122d6039576a77e357b3c60f17dd83b02"),
+                Triple("joiner-epoch-99-avg-1-chunk-16-left-128.int8.onnx", 259_335L, "d944208d660d67c8d72cd2acaeac971fa5ceb8c80e76c1968148846fedd6e297"),
+                Triple("tokens.txt", 5_048L, "49e3c2646595fd907228b3c6787069658f67b17377c60aeb8619c4551b2316fb"),
+            ),
+            minRamMb = 2048,
+            license = "Zipformer/icefall (Apache-2.0)",
+            streaming = true,
+        ),
+        sherpaPack(
+            id = "sherpa-streaming-zipformer-ru",
+            section = SECTION_STREAMING,
+            family = "streaming-zipformer2",
+            displayName = "Streaming Zipformer small (Sherpa-ONNX, Russian, live)",
+            languages = listOf("ru"),
+            repo = "sherpa-onnx-streaming-zipformer-small-ru-vosk-int8-2025-08-16",
+            files = listOf(
+                Triple("encoder.int8.onnx", 26_214_060L, "e0db705e94ec35d803b1df4f40cda23d064e1142977c80ab288430b109777a9d"),
+                Triple("decoder.onnx", 2_093_080L, "89b3088a9e20e1ef7f2e85ce1a3478afe6a9c4ac57369cabcc4beb8e95328ea0"),
+                Triple("joiner.int8.onnx", 259_417L, "b55784b071ab7512eab4c7c44e4f5478284ef33c83562cc6a249b972515a31e5"),
+                Triple("tokens.txt", 6_388L, "93bbbc0bae6b78c0bbb743d4aa9fded3bb5ff3aac5f0200e3a769a5a05e0fdf6"),
+            ),
+            minRamMb = 2048,
+            license = "Zipformer (Vosk ru export, Apache-2.0)",
+            streaming = true,
         ),
 
         // ---- Sherpa-ONNX · Canary & Cohere ----

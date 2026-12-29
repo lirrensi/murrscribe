@@ -265,6 +265,173 @@ class MurrscribeAccessibilityService : AccessibilityService() {
         refresh()
     }
 
+    // --- live insertion (streaming partials, floating door) -------------------
+    // Provisional text shown in the field while a streaming pack transcribes.
+    // Strategy: delta only — AccessibilityInputConnection has no composing
+    // API (commitText/deleteSurroundingText only, SDK-verified), so each
+    // throttled partial deletes what we inserted and commits the new
+    // hypothesis whole. Provisional churn is the price of live text here.
+    // Live edits deliberately do NOT spend the guard's single commit claim;
+    // finalizeLive claims it once for the real commit. If the focused field
+    // changes mid-live, applying stops (provisional text already landed
+    // stays put) and the final path falls back to the Insert/Copy offer.
+
+    private var liveGeneration = -1L
+    private var liveDeadGeneration = -1L
+    private var liveMode = "" // "", "composing", "delta"
+    private var liveInserted = ""
+    private var livePrefix = ""
+    private var liveSpace = false
+    private var liveMultiLine = false
+    private var liveBaseHash = 0
+    private var liveBound: DestinationSnapshot? = null
+
+    fun onLivePartial(text: String, generation: Long) {
+        val words = text.trim()
+        if (words.isEmpty()) return
+        if (!FloatingHost.autoInsert) {
+            // Preview only: hypothesis in the bubble note, nothing inserted.
+            noteText = words.take(140)
+            noteUntil = SystemClock.uptimeMillis() + 1_500
+            handler.post { refresh() }
+            return
+        }
+        if (liveDeadGeneration == generation) return
+        if (liveGeneration != generation) {
+            resetLive()
+            if (!initLive(generation)) return
+        }
+        val bound = liveBound ?: return
+        val focused = focusedInputNode()
+        if (focused == null || focused.windowId != bound.windowId ||
+            focused.packageName?.toString() != bound.packageName
+        ) {
+            Log.d(TAG, "live: field changed mid-stream, stopping live insertion")
+            liveDeadGeneration = generation
+            resetLive()
+            return
+        }
+        val candidate = livePrefix + forDestination(words, liveMultiLine)
+        if (candidate == liveInserted) return
+        val connection = inputConnectionOrNull() ?: return
+        try {
+            applyDelta(connection, candidate)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "live partial apply failed: ${e.message}")
+        }
+    }
+
+    private fun applyDelta(
+        connection: android.accessibilityservice.InputMethod.AccessibilityInputConnection,
+        candidate: String,
+    ) {
+        if (liveInserted.isNotEmpty()) {
+            connection.deleteSurroundingText(liveInserted.length, 0)
+        }
+        connection.commitText(candidate, 1, null)
+        liveInserted = candidate
+    }
+
+    private fun initLive(generation: Long): Boolean {
+        val target = guard.target()
+        val current = snapshot() ?: return false
+        if (target == null || !sameField(target, current)) {
+            Log.d(TAG, "live: focused field is not the bound target, live disabled")
+            liveDeadGeneration = generation
+            return false
+        }
+        inputConnectionOrNull() ?: return false
+        liveGeneration = generation
+        liveBound = current
+        liveMultiLine = current.multiLine
+        liveSpace = spaceNeeded
+        livePrefix = if (liveSpace) " " else ""
+        liveInserted = ""
+        liveBaseHash = focusedInputNode()?.text?.toString().orEmpty().hashCode()
+        liveMode = "delta"
+        Log.d(TAG, "live: init gen=$generation mode=delta (no composing API on AccessibilityInputConnection)")
+        return true
+    }
+
+    /**
+     * Ends a live session, replacing provisional text with the final result
+     * under the guard's single claim. Falls back to the normal claimed
+     * insert when live never engaged.
+     */
+    fun finalizeLive(text: String, generation: Long): Boolean {
+        if (liveGeneration != generation) return deliverAuto(text, generation)
+        val inserted = liveInserted
+        val prefix = livePrefix
+        val baseHash = liveBaseHash
+        val bound = liveBound
+        resetLive()
+        val current = snapshot()
+        val connection = inputConnectionOrNull()
+        if (bound == null || current == null || connection == null ||
+            !guard.acceptsResult(generation) || !sameField(bound, current)
+        ) {
+            Log.d(TAG, "live finalize: field changed/unavailable, offer path applies")
+            return false
+        }
+        if (!guard.claimCommit(generation, current)) return false
+        val finalWords = prefix + forDestination(text, current.multiLine)
+        return try {
+            if (inserted.isNotEmpty()) {
+                connection.deleteSurroundingText(inserted.length, 0)
+            }
+            if (finalWords.isNotEmpty()) {
+                connection.commitText(finalWords, 1, null)
+            }
+            if (finalWords.isEmpty()) {
+                true
+            } else {
+                waitForTextChange(baseHash, COMMIT_VERIFY_MS) ||
+                    focusedInputNode()?.text?.toString()?.contains(finalWords.trim()) == true
+            }
+        } catch (e: RuntimeException) {
+            problem = getString(R.string.float_field_closed)
+            false
+        }
+    }
+
+    /** Removes provisional live text (cancel path), best effort. */
+    fun clearLive(generation: Long) {
+        if (liveGeneration != generation) return
+        val mode = liveMode
+        val inserted = liveInserted
+        resetLive()
+        val connection = inputConnectionOrNull() ?: return
+        try {
+            if (inserted.isNotEmpty()) {
+                connection.deleteSurroundingText(inserted.length, 0)
+            }
+            Log.d(TAG, "live: provisional text cleared (gen=$generation, mode=$mode)")
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "live: clear failed: ${e.message}")
+        }
+    }
+
+    private fun resetLive() {
+        liveGeneration = -1L
+        liveMode = ""
+        liveInserted = ""
+        livePrefix = ""
+        liveSpace = false
+        liveMultiLine = false
+        liveBaseHash = 0
+        liveBound = null
+    }
+
+    private fun inputConnectionOrNull() = try {
+        getInputMethod()?.currentInputConnection
+    } catch (e: RuntimeException) {
+        null
+    }
+
+    private fun sameField(a: DestinationSnapshot, b: DestinationSnapshot): Boolean =
+        a.packageName == b.packageName && a.windowId == b.windowId &&
+            (a.viewId == b.viewId || a.sessionId == b.sessionId)
+
     private fun requestInsert(generation: Long, text: String): Boolean {
         if (text.isEmpty()) return false
         val current = snapshot()

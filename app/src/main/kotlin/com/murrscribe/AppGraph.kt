@@ -19,11 +19,15 @@ import com.murrscribe.engine.sherpa.SherpaLanguageDetector
 import com.murrscribe.engine.sherpa.SherpaOnnxEngine
 import com.murrscribe.engine.tinyasr.TinyAsrEngine
 import com.murrscribe.feature.floating.FloatingHost
+import com.murrscribe.feature.floating.FloatingStreamingOpener
+import com.murrscribe.feature.floating.FloatingStreamingSession
 import com.murrscribe.feature.floating.FloatingTranscriber
 import com.murrscribe.setup.RemoteCatalog
 import com.murrscribe.textrules.KotlinTextPostProcessor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.abs
@@ -144,6 +148,11 @@ class AppGraph(private val context: Context) {
         get() = settingsPrefs.getBoolean("floating_auto_insert", true)
         set(value) = settingsPrefs.edit().putBoolean("floating_auto_insert", value).apply().let { }
 
+    /** Floating live insertion while streaming (off = final insert only). */
+    var floatingLiveInsert: Boolean
+        get() = settingsPrefs.getBoolean("floating_live_insert", true)
+        set(value) = settingsPrefs.edit().putBoolean("floating_live_insert", value).apply().let { }
+
     /** Kotlin text-rules cleanup (hesitations/dictionary). Off = raw wording. */
     var cleanupEnabled: Boolean
         get() = settingsPrefs.getBoolean("cleanup_enabled", true)
@@ -158,6 +167,7 @@ class AppGraph(private val context: Context) {
     fun syncFloatingSettings() {
         FloatingHost.quietStopMs = floatingQuietStopMs
         FloatingHost.autoInsert = floatingAutoInsert
+        FloatingHost.liveInsertEnabled = floatingLiveInsert
     }
 
     /**
@@ -255,8 +265,11 @@ class AppGraph(private val context: Context) {
         hasSpeechEnergy: Boolean = false,
     ): Pair<Transcript, String> {
         val candidates = buildList {
-            add(selectedPack())
-            catalogPacks.filter { isPackInstalled(it) }.forEach { add(it) }
+            // Streaming packs are live-only (floating door); the offline
+            // rescue chain never selects them.
+            val selected = selectedPack()
+            if (!selected.streaming) add(selected)
+            catalogPacks.filter { !it.streaming && isPackInstalled(it) }.forEach { add(it) }
         }.distinctBy { it.id }
 
         // Language detection (Settings): Sherpa SLID pre-detects once here;
@@ -321,6 +334,39 @@ class AppGraph(private val context: Context) {
         }
         val suffix = lastError?.message?.let { " (last error: $it)" } ?: ""
         return fake to "fake (no usable model pack installed$suffix)"
+    }
+
+    /**
+     * Opens a live streaming session for the floating door, or null when no
+     * installed streaming pack exists (offline path then runs as before).
+     * The selected streaming pack wins; otherwise the smallest installed.
+     */
+    suspend fun openLiveSession(language: String?): FloatingStreamingSession? {
+        val packs = catalogPacks.filter { it.streaming && isPackInstalled(it) }
+        val pack = packs.firstOrNull { it.id == selectedPackId }
+            ?: packs.minByOrNull { it.totalSizeBytes }
+            ?: return null
+        val dir = packDir(pack)
+        val lang = pack.languages.firstOrNull { !it.equals("auto", true) } ?: language ?: "en"
+        sherpaEngine.load(
+            LoadRequest(
+                modelPath = dir.absolutePath,
+                language = lang,
+                packDir = dir.absolutePath,
+                family = pack.family,
+                extras = mapOf("languages" to pack.languages.joinToString(",")),
+            ),
+        )
+        val session = sherpaEngine.newStreamingSession(lang)
+        Log.d(TAG, "live session open pack=${pack.id} lang=$lang")
+        return object : FloatingStreamingSession {
+            override suspend fun push(samples: ShortArray) = session.push(samples)
+            override fun partials() = session.partials()
+                .map { it.text }
+                .filter { it.isNotBlank() }
+            override suspend fun finish(): String = session.finish().text
+            override fun cancel() = session.cancel()
+        }
     }
 
     /**
@@ -468,6 +514,9 @@ class MurrscribeApplication : Application() {
                 language,
                 hasSpeechEnergy = graph.hasSpeechEnergy(samples),
             ).first.text
+        }
+        FloatingHost.streamingOpener = FloatingStreamingOpener { language ->
+            graph.openLiveSession(language)
         }
     }
 }

@@ -1,8 +1,28 @@
 package com.murrscribe.feature.floating
 
+import kotlinx.coroutines.flow.Flow
+
 /** Transcription callback supplied by the app (:app graph) to the floating door. */
 fun interface FloatingTranscriber {
     suspend fun transcribe(samples: ShortArray, language: String?): String
+}
+
+/**
+ * Live streaming session supplied by the app graph: chunks pushed in,
+ * partial hypotheses out, final text from [finish]. Used only when a
+ * streaming pack is installed (Settings kill-switch permitting); the
+ * offline transcriber above remains the fallback path.
+ */
+interface FloatingStreamingSession {
+    suspend fun push(samples: ShortArray)
+    fun partials(): Flow<String>
+    suspend fun finish(): String
+    fun cancel()
+}
+
+/** Opens a live session for the floating door, or null to stay offline. */
+fun interface FloatingStreamingOpener {
+    suspend fun open(language: String?): FloatingStreamingSession?
 }
 
 enum class FloatingUiState { Idle, Starting, Listening, Processing }
@@ -24,6 +44,12 @@ object FloatingHost {
 
     /** Auto-insert at the cursor (true = default HumType path; false = offer only). */
     @Volatile var autoInsert: Boolean = true
+
+    /** Live insertion during streaming capture (Settings, synced from graph). */
+    @Volatile var liveInsertEnabled: Boolean = true
+
+    /** Streaming-session factory supplied by the app graph (null = offline only). */
+    @Volatile var streamingOpener: FloatingStreamingOpener? = null
 
     @Volatile var isCapturing: Boolean = false
 
@@ -58,6 +84,17 @@ object FloatingHost {
 
     /** Keeps the result pending for the bubble's Insert/Copy offer. */
     fun offer(text: String) = accessibilityService?.offerUndelivered(text)
+
+    /** One live hypothesis during streaming capture: insert it (or preview it). */
+    fun onLivePartial(text: String, generation: Long) =
+        accessibilityService?.onLivePartial(text, generation)
+
+    /** Ends a live session: replaces provisional text with the final result. */
+    fun finalizeLive(text: String, generation: Long): Boolean =
+        accessibilityService?.finalizeLive(text, generation) ?: false
+
+    /** Removes provisional live text (cancel path). */
+    fun clearLive(generation: Long) = accessibilityService?.clearLive(generation)
 
     fun cancelSession() = accessibilityService?.cancelGuard()
 

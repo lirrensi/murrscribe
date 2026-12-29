@@ -140,4 +140,6 @@
     <string name="ime_status_too_short">Demasiado breve: mantén el micrófono mientras hablas</string>
     <string name="ime_status_no_speech">No se oyó habla</string>
     <string name="ime_status_error">Error: %1$s</string>
+    <string name="set_liveinsert">Inserción en vivo al transmitir</string>
+    <string name="set_liveinsert_sub">Los paquetes en vivo insertan texto provisional mientras hablas. Desactivado = insertar solo el texto final, como antes.</string>
 </resources>

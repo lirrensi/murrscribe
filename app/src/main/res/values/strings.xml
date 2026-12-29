@@ -145,4 +145,6 @@
     <string name="ime_status_too_short">Too short — hold the mic while you talk</string>
     <string name="ime_status_no_speech">No speech heard</string>
     <string name="ime_status_error">Error: %1$s</string>
+    <string name="set_liveinsert">Live insertion while streaming</string>
+    <string name="set_liveinsert_sub">Streaming packs insert provisional text as you speak. Off = insert only the final text, as before.</string>
 </resources>

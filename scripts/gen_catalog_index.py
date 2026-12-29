@@ -165,7 +165,8 @@ for kind, block in blocks:
                       "family": arg_str(block, "family"),
                       "section": SECTIONS[sec_const],
                       "minRamMb": arg_int(block, "minRamMb"),
-                      "license": arg_str(block, "license"), "files": files})
+                      "license": arg_str(block, "license"), "files": files,
+                      **({"streaming": True} if "streaming = true" in block else {})})
 
 for p in packs:
     assert p["id"] and p["displayName"] and p["languages"] and p["files"], p["id"]

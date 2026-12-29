@@ -1,5 +1,8 @@
 package com.murrscribe.core
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+
 /** Files/paths an engine needs loaded before it can recognize. */
 data class LoadRequest(
     /** Primary model file or pack path (engine-defined meaning). */
@@ -43,6 +46,18 @@ interface AsrEngine {
     /** Starts a session pinned to [language] (or auto when null, if supported). */
     suspend fun newSession(language: String?): AsrSession
 
+    /** True when this engine can stream partial results for a loaded pack. */
+    val supportsStreaming: Boolean
+        get() = false
+
+    /**
+     * Starts a streaming session: [AsrSession.push] feeds audio live and
+     * [AsrSession.partials] emits running hypotheses until [AsrSession.finish]
+     * returns the final transcript (after inputFinished/flush semantics).
+     */
+    suspend fun newStreamingSession(language: String?): AsrSession =
+        throw AsrUnavailableException("streaming not supported by $id")
+
     fun close()
 }
 
@@ -51,4 +66,11 @@ interface AsrSession {
     suspend fun push(samples: ShortArray)
     suspend fun finish(): Transcript
     fun cancel()
+
+    /**
+     * Running hypotheses for streaming-capable sessions (live insertion /
+     * previews). Offline sessions emit nothing; post-processing applies
+     * only to the [finish] result, never to partials.
+     */
+    fun partials(): Flow<Transcript> = emptyFlow()
 }

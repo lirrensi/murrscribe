@@ -142,4 +142,6 @@
     <string name="ime_status_too_short">Слишком коротко — удерживайте микрофон, пока говорите</string>
     <string name="ime_status_no_speech">Речь не услышана</string>
     <string name="ime_status_error">Ошибка: %1$s</string>
+    <string name="set_liveinsert">Вставка в реальном времени при потоке</string>
+    <string name="set_liveinsert_sub">Потоковые пакеты вставляют предварительный текст по ходу речи. Выкл = вставка только финального текста, как раньше.</string>
 </resources>

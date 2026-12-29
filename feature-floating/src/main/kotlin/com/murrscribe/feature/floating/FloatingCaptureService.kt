@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
@@ -38,6 +39,11 @@ class FloatingCaptureService : Service() {
     private var captureJob: Job? = null
     private var transcribeJob: Job? = null
     private var quietJob: Job? = null
+    private var streamingSession: FloatingStreamingSession? = null
+    private var streamJob: Job? = null
+    private var forwardJob: Job? = null
+    private var partialJob: Job? = null
+    private val liveQueue = mutableListOf<ShortArray>()
     @Volatile private var speechSeen = false
     @Volatile private var lastVoiceAtMs = 0L
     private var generation: Long = -1L
@@ -61,6 +67,7 @@ class FloatingCaptureService : Service() {
                 captureJob = null
                 transcribeJob = null
                 captured.clear()
+                teardownStreaming(clearLiveText = true)
                 FloatingHost.isCapturing = false
                 FloatingHost.isProcessing = false
                 FloatingHost.cancelSession()
@@ -73,9 +80,25 @@ class FloatingCaptureService : Service() {
         return START_NOT_STICKY
     }
 
+    /** Cancels every streaming job/session; optionally removes provisional text. */
+    private fun teardownStreaming(clearLiveText: Boolean) {
+        streamJob?.cancel()
+        streamJob = null
+        forwardJob?.cancel()
+        forwardJob = null
+        partialJob?.cancel()
+        partialJob = null
+        streamingSession?.cancel()
+        streamingSession = null
+        synchronized(liveQueue) { liveQueue.clear() }
+        if (clearLiveText) FloatingHost.clearLive(generation)
+    }
+
     private fun startCapture() {
         if (captureJob?.isActive == true) return
         captured.clear()
+        synchronized(liveQueue) { liveQueue.clear() }
+        teardownStreaming(clearLiveText = false)
         speechSeen = false
         lastVoiceAtMs = SystemClock.uptimeMillis()
         FloatingHost.isCapturing = true
@@ -88,6 +111,7 @@ class FloatingCaptureService : Service() {
             try {
                 audioSource.capture { chunk ->
                     synchronized(captured) { captured += chunk }
+                    synchronized(liveQueue) { liveQueue += chunk }
                     if (FloatingHost.uiState == FloatingUiState.Starting) {
                         FloatingHost.showState(FloatingUiState.Listening)
                     }
@@ -105,6 +129,7 @@ class FloatingCaptureService : Service() {
             } catch (e: Exception) {
                 Log.e(TAG, "capture failed", e)
                 if (captureJob === thisJob && !FloatingHost.isProcessing) {
+                    teardownStreaming(clearLiveText = true)
                     FloatingHost.isCapturing = false
                     FloatingHost.showState(FloatingUiState.Idle)
                     FloatingHost.showStatus(getString(R.string.float_mic_failed))
@@ -135,6 +160,54 @@ class FloatingCaptureService : Service() {
                         Log.d(TAG, "quiet-stop after ${quietMs}ms of silence")
                         stopAndTranscribe()
                         break
+                    }
+                }
+            }
+        }
+        // Live streaming (floating door): open a session in parallel with
+        // capture; chunks queue in-order and forward once the (possibly
+        // slow first) load finishes; partials are throttled to the bubble.
+        // Any failure here leaves today's offline path untouched.
+        if (FloatingHost.liveInsertEnabled && FloatingHost.streamingOpener != null) {
+            val gen = generation
+            streamJob = scope.launch {
+                val session = try {
+                    FloatingHost.streamingOpener?.open(FloatingHost.language)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "live: opener failed: ${e.message}")
+                    null
+                }
+                if (session == null || generation != gen) {
+                    Log.d(TAG, "live: no streaming session, offline path")
+                    session?.cancel()
+                    return@launch
+                }
+                streamingSession = session
+                Log.d(TAG, "live: streaming session open gen=$gen")
+                forwardJob = launch {
+                    while (true) {
+                        val chunk = synchronized(liveQueue) {
+                            if (liveQueue.isEmpty()) null else liveQueue.removeAt(0)
+                        }
+                        if (chunk == null) {
+                            delay(25)
+                            continue
+                        }
+                        try {
+                            session.push(chunk)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w(TAG, "live push failed: ${e.message}")
+                        }
+                    }
+                }
+                partialJob = launch {
+                    session.partials().collectLatest { partial ->
+                        delay(180)
+                        FloatingHost.onLivePartial(partial, gen)
                     }
                 }
             }
@@ -178,23 +251,60 @@ class FloatingCaptureService : Service() {
                     TAG,
                     "samples=${samples.size} durationMs=${samples.size * 1000 / 16_000}",
                 )
-                if (samples.isEmpty()) {
+                // Streaming finish first: drain anything the forwarder had
+                // not pushed yet, then finalize. Blank/error falls through
+                // to the offline transcribe below (same buffered audio).
+                var streamedText: String? = null
+                val hadStreaming = streamingSession != null
+                val liveSession = streamingSession
+                if (liveSession != null) {
+                    partialJob?.cancel()
+                    runCatching { partialJob?.join() }
+                    partialJob = null
+                    forwardJob?.cancel()
+                    runCatching { forwardJob?.join() }
+                    forwardJob = null
+                    streamJob?.cancel()
+                    streamJob = null
+                    val rest = synchronized(liveQueue) {
+                        liveQueue.toList().also { liveQueue.clear() }
+                    }
+                    streamedText = try {
+                        rest.forEach { liveSession.push(it) }
+                        liveSession.finish()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "live finish failed: ${e.message}")
+                        null
+                    }
+                    runCatching { liveSession.cancel() }
+                    streamingSession = null
+                    Log.d(TAG, "live finished chars=${streamedText?.length ?: 0}")
+                }
+                if (samples.isEmpty() && streamedText.isNullOrBlank()) {
                     FloatingHost.showStatus(getString(R.string.float_no_audio))
                 } else {
                     val transcriber = FloatingHost.transcriber
-                    if (transcriber == null) {
+                    var text: String? = streamedText
+                    if (text.isNullOrBlank() && transcriber == null) {
                         FloatingHost.showStatus(getString(R.string.float_engine_not_wired))
                     } else {
-                        // No "Transcribing…" note either (the Working arc is the
-                        // indicator): a say() note lives 4 s and reads as stuck.
-                        val transcribeStartedAt = SystemClock.uptimeMillis()
-                        val text = transcriber.transcribe(samples, FloatingHost.language)
-                        Log.d(
-                            TAG,
-                            "transcribed chars=${text.length} in " +
-                                "${SystemClock.uptimeMillis() - transcribeStartedAt}ms",
-                        )
-                        if (text.isBlank()) {
+                        if (text.isNullOrBlank()) {
+                            // Offline fallback (no streaming session, or it
+                            // heard nothing): today's proven path. No
+                            // "Transcribing…" note either (the Working arc
+                            // is the indicator): say() notes live 4 s.
+                            val transcribeStartedAt = SystemClock.uptimeMillis()
+                            text = transcriber!!.transcribe(samples, FloatingHost.language)
+                            Log.d(
+                                TAG,
+                                "transcribed chars=${text.length} in " +
+                                    "${SystemClock.uptimeMillis() - transcribeStartedAt}ms",
+                            )
+                        }
+                        if (text.isNullOrBlank()) {
+                            if (hadStreaming) FloatingHost.clearLive(generation)
                             FloatingHost.showStatus(getString(R.string.float_no_speech))
                         } else {
                             // Auto-insert is the default: commit at the cursor
@@ -202,10 +312,18 @@ class FloatingCaptureService : Service() {
                             // the bubble offer Insert/Copy (handled inside
                             // the accessibility service's deliverAuto).
                             if (FloatingHost.autoInsert) {
-                                val delivered = FloatingHost.deliver(text, generation)
+                                // Streaming sessions finalize the provisional
+                                // live text under the guard's single claim;
+                                // offline sessions take the normal insert.
+                                val delivered = if (hadStreaming) {
+                                    FloatingHost.finalizeLive(text, generation)
+                                } else {
+                                    FloatingHost.deliver(text, generation)
+                                }
                                 Log.d(TAG, "deliver(gen=$generation)=$delivered")
                                 if (delivered) FloatingHost.clearNote()
                             } else {
+                                if (hadStreaming) FloatingHost.clearLive(generation)
                                 FloatingHost.offer(text)
                                 Log.d(TAG, "auto-insert off: kept for Insert/Copy gen=$generation")
                             }
@@ -225,6 +343,7 @@ class FloatingCaptureService : Service() {
                 FloatingHost.isCapturing = false
                 FloatingHost.isProcessing = false
                 FloatingHost.showState(FloatingUiState.Idle)
+                teardownStreaming(clearLiveText = false)
                 Log.d(
                     TAG,
                     "session done gen=$generation totalMs=" +
