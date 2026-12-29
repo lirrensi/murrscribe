@@ -14,6 +14,7 @@ import android.os.VibratorManager
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.util.Log
 import android.view.inputmethod.EditorInfo
 import android.widget.ImageButton
 import android.widget.PopupMenu
@@ -63,6 +64,7 @@ class MurrscribeInputMethodService : InputMethodService() {
     @Volatile private var speechSeen = false
     @Volatile private var lastVoiceAtMs = 0L
     @Volatile private var recordStartedAtMs = 0L
+    @Volatile private var peakRms = 0f
 
     private lateinit var btnRecord: MaterialButton
     private lateinit var btnKeyboard: ImageButton
@@ -115,12 +117,20 @@ class MurrscribeInputMethodService : InputMethodService() {
         super.onStartInputView(info, restarting)
         if (::btnRecord.isInitialized) {
             refreshBar()
+            // Pre-create the recorder so a press captures instantly —
+            // opening the mic after the press clips short utterances.
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                scope.launch { runCatching { appGraph().audioSource.prepare() } }
+            }
             if (appGraph().imeAutoMode) startRecording()
         }
     }
 
     override fun onFinishInput() {
         cancelRecording()
+        scope.launch { runCatching { appGraph().audioSource.releasePrepared() } }
         super.onFinishInput()
     }
 
@@ -331,28 +341,36 @@ class MurrscribeInputMethodService : InputMethodService() {
         if (!checkRecordPermission()) return
         synchronized(captured) { captured.clear() }
         speechSeen = false
+        peakRms = 0f
         val now = SystemClock.uptimeMillis()
         lastVoiceAtMs = now
         recordStartedAtMs = now
-        showStatus("")
+        showStatus("Listening…")
         processingBar.visibility = View.VISIBLE
         processingBar.isIndeterminate = false
         processingBar.setProgressCompat(100, false)
         setRecordTint(recording = true)
+        Log.d(TAG, "record requested (auto=${appGraph().imeAutoMode})")
 
         val graph = appGraph()
         recordingJob = scope.launch {
-            runCatching {
+            try {
                 graph.audioSource.capture { chunk ->
                     synchronized(captured) { captured += chunk }
                     var sumSq = 0.0
                     for (s in chunk) sumSq += s.toDouble() * s.toDouble()
                     val rms = if (chunk.isEmpty()) 0.0 else sqrt(sumSq / chunk.size) / 32768.0
+                    if (rms.toFloat() > peakRms) peakRms = rms.toFloat()
                     if (rms > 0.02) {
                         speechSeen = true
                         lastVoiceAtMs = SystemClock.uptimeMillis()
                     }
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "capture failed", e)
+                showStatus("Microphone failed to start")
             }
         }
         // Endpoint watcher: auto mode stops after ~0.9 s of quiet following
@@ -394,6 +412,9 @@ class MurrscribeInputMethodService : InputMethodService() {
         val graph = appGraph()
         scope.launch {
             job.cancel()
+            // Join BEFORE slicing: the capture loop may still be holding the
+            // final chunk(s) — slicing immediately clips the utterance tail.
+            runCatching { job.join() }
             val samples: ShortArray = synchronized(captured) {
                 val total = captured.sumOf { it.size }
                 ShortArray(total).also { out ->
@@ -409,13 +430,42 @@ class MurrscribeInputMethodService : InputMethodService() {
             updateRecordIcon()
             processingBar.isIndeterminate = true
             processingBar.visibility = View.VISIBLE
+            val durationMs = samples.size * 1000 / 16_000
+            Log.d(
+                TAG,
+                "attempt done: samples=${samples.size} durationMs=$durationMs " +
+                    "peakRms=${"%.3f".format(peakRms)} speechSeen=$speechSeen",
+            )
             try {
                 if (samples.isEmpty()) {
                     showStatus("No audio captured — hold the mic and talk")
                     return@launch
                 }
-                val (transcript, _) = graph.transcribeBest(samples)
-                val text = transcript.text.trim()
+                if (samples.size < 4_000) {
+                    showStatus("Too short — hold the mic while you talk")
+                    return@launch
+                }
+                var (transcript, engineLabel) = graph.transcribeBest(samples)
+                var text = transcript.text.trim()
+                if (text.isEmpty() && peakRms > 0.02f) {
+                    // Speech energy exists but the engine heard nothing:
+                    // retry once on the speech-trimmed slice (long leading/
+                    // trailing silence can bury a short utterance).
+                    val trimmed = trimToSpeech(samples)
+                    if (trimmed.size != samples.size && trimmed.isNotEmpty()) {
+                        Log.d(TAG, "empty result with energy: retrying trimmed (${trimmed.size} samples)")
+                        val retry = graph.transcribeBest(trimmed)
+                        if (retry.first.text.isNotBlank()) {
+                            transcript = retry.first
+                            engineLabel = retry.second
+                            text = transcript.text.trim()
+                        }
+                    }
+                }
+                Log.d(
+                    TAG,
+                    "result: chars=${text.length} lang=${transcript.language} engine=$engineLabel",
+                )
                 if (text.isEmpty()) {
                     showStatus("No speech heard")
                     return@launch
@@ -438,5 +488,38 @@ class MurrscribeInputMethodService : InputMethodService() {
                 updateRecordIcon()
             }
         }
+    }
+
+    /**
+     * Slices [samples] to first..last speech-energy window (±300 ms pad).
+     * Returns the input unchanged when no window crosses the threshold.
+     */
+    private fun trimToSpeech(samples: ShortArray): ShortArray {
+        val window = 160 // 10 ms at 16 kHz
+        var first = -1
+        var last = -1
+        var i = 0
+        while (i < samples.size) {
+            var peak = 0
+            val end = minOf(i + window, samples.size)
+            for (j in i until end) {
+                val a = kotlin.math.abs(samples[j].toInt())
+                if (a > peak) peak = a
+            }
+            if (peak > 800) {
+                if (first < 0) first = i
+                last = end
+            }
+            i = end
+        }
+        if (first < 0) return samples
+        val pad = 4_800 // 300 ms
+        val from = maxOf(0, first - pad)
+        val to = minOf(samples.size, last + pad)
+        return if (from == 0 && to == samples.size) samples else samples.copyOfRange(from, to)
+    }
+
+    private companion object {
+        const val TAG = "MurrIME"
     }
 }
