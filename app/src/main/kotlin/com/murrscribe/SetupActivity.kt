@@ -2,6 +2,7 @@ package com.murrscribe
 
 import android.graphics.Typeface
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
@@ -18,6 +19,7 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.murrscribe.core.DefaultCatalog
 import com.murrscribe.core.ModelDescriptor
 import com.murrscribe.setup.PackInstaller
+import com.murrscribe.setup.RemoteCatalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,17 +81,125 @@ class SetupActivity : AppCompatActivity() {
         cancelButton = findViewById(R.id.btnCancelDownload)
         downloadProgress = findViewById(R.id.downloadProgress)
         cancelButton.setOnClickListener { downloadJob?.cancel() }
+        findViewById<com.google.android.material.button.MaterialButton>(R.id.btnRefreshIndex)
+            .setOnClickListener { fetchIndex(manual = true) }
         findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)
             .setNavigationOnClickListener { finish() }
 
         setupLanguageField()
         buildRows()
         refreshAll()
+        fetchIndex(manual = false) // silent Git-index refresh; bundled fallback on any failure
+    }
+
+    /**
+     * Fetches the remote Git index (catalog.json). On a validated, changed
+     * index the pack list + language choices rebuild in place; on any
+     * failure the current (cached/bundled) catalog stays untouched.
+     */
+    private fun fetchIndex(manual: Boolean) {
+        if (downloadJob?.isActive == true) {
+            if (manual) statusLine.text = "Wait for the current download to finish first."
+            return
+        }
+        scope.launch {
+            if (manual) statusLine.text = "Refreshing model index from Git…"
+            try {
+                val packs = RemoteCatalog.fetch(this@SetupActivity)
+                val changed = appGraph().applyRemoteCatalog(packs)
+                Log.d(TAG, "remote index: ${packs.size} packs, changed=$changed")
+                if (changed) {
+                    rebuildCatalog()
+                    statusLine.text =
+                        "Model index updated from Git — ${packs.size} packs available below."
+                } else if (manual) {
+                    statusLine.text = "Model index is already up to date (${packs.size} packs)."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.d(TAG, "remote index fetch failed: ${e.message}")
+                if (manual) {
+                    statusLine.text =
+                        "Could not refresh the model index (${e.message}). " +
+                            "Using the bundled/cached index."
+                }
+            }
+        }
+    }
+
+    private fun rebuildCatalog() {
+        rows.clear()
+        packList.removeAllViews()
+        setupLanguageField()
+        buildRows()
+        refreshAll()
+    }
+
+    private fun sectionOf(descriptor: ModelDescriptor): String =
+        descriptor.section.ifBlank {
+            when (descriptor.engineId) {
+                "tinyasr" -> DefaultCatalog.SECTION_TELEGRAM
+                "sherpa-onnx" -> "Sherpa-ONNX · " + when (descriptor.family) {
+                    "whisper" -> "Whisper"
+                    "moonshine" -> "Moonshine"
+                    "sensevoice" -> "SenseVoice"
+                    "paraformer" -> "Paraformer"
+                    "dolphin" -> "Dolphin"
+                    "canary", "cohere" -> "Canary & Cohere"
+                    "nemo" -> "NeMo / Parakeet"
+                    "zipformerctc" -> "Zipformer"
+                    "transducer" -> "Zipformer"
+                    else -> descriptor.family.replaceFirstChar { it.titlecase() }
+                }
+                else -> descriptor.engineId
+            }
+        }
+
+    private fun sectionHeader(section: String, count: Int, first: Boolean): View {
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        val onSurface = ContextCompat.getColor(this, R.color.murrscribe_on_surface)
+        val onVariant = ContextCompat.getColor(this, R.color.murrscribe_on_surface_variant)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = dp(if (first) 6 else 26)
+                bottomMargin = dp(12)
+            }
+        }
+        box.addView(TextView(this).apply {
+            text = section
+            textSize = 17f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(onSurface)
+        })
+        box.addView(TextView(this).apply {
+            text = if (count == 1) "1 pack" else "$count packs"
+            textSize = 12f
+            setTextColor(onVariant)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(2) }
+        })
+        box.addView(com.google.android.material.divider.MaterialDivider(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(10) }
+        })
+        return box
     }
 
     private fun setupLanguageField() {
         val graph = appGraph()
-        languages = DefaultCatalog.allLanguages().ifEmpty { listOf("en") }
+        languages = graph.allCatalogLanguages()
+            .filter { !it.equals("auto", ignoreCase = true) }
+            .ifEmpty { listOf("en") }
         val adapter = ArrayAdapter(
             this,
             R.layout.dropdown_item,
@@ -139,7 +249,17 @@ class SetupActivity : AppCompatActivity() {
         val onSurface = ContextCompat.getColor(this, R.color.murrscribe_on_surface)
         val onVariant = ContextCompat.getColor(this, R.color.murrscribe_on_surface_variant)
 
-        for (descriptor in DefaultCatalog.packs) {
+        val catalog = appGraph().catalogPacks
+        val sectionCounts = catalog.groupingBy { sectionOf(it) }.eachCount()
+        var currentSection: String? = null
+        for (descriptor in catalog) {
+            val section = sectionOf(descriptor)
+            if (section != currentSection) {
+                packList.addView(
+                    sectionHeader(section, sectionCounts[section] ?: 0, currentSection == null),
+                )
+                currentSection = section
+            }
             val card = MaterialCardView(this).apply {
                 radius = dp(20).toFloat()
                 cardElevation = dp(1).toFloat()
@@ -415,5 +535,9 @@ class SetupActivity : AppCompatActivity() {
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
+    }
+
+    companion object {
+        private const val TAG = "MurrSetup"
     }
 }

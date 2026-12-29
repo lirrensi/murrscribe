@@ -19,6 +19,7 @@ import com.murrscribe.engine.sherpa.SherpaOnnxEngine
 import com.murrscribe.engine.tinyasr.TinyAsrEngine
 import com.murrscribe.feature.floating.FloatingHost
 import com.murrscribe.feature.floating.FloatingTranscriber
+import com.murrscribe.setup.RemoteCatalog
 import com.murrscribe.textrules.KotlinTextPostProcessor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,31 @@ class AppGraph(private val context: Context) {
         set(value) {
             prefs.edit().putString("selected_pack_id", value).apply()
         }
+
+    /**
+     * Live model catalog: the last validated remote index fetched from Git
+     * (cached), else the bundled DefaultCatalog. Setup refreshes it via
+     * [RemoteCatalog.fetch]; everything else just reads this list.
+     */
+    var catalogPacks: List<ModelDescriptor> =
+        RemoteCatalog.loadCached(context) ?: DefaultCatalog.packs
+        private set
+
+    fun catalogById(id: String?): ModelDescriptor? =
+        catalogPacks.firstOrNull { it.id == id } ?: DefaultCatalog.byId(id)
+
+    fun allCatalogLanguages(): List<String> =
+        catalogPacks.flatMap { it.languages }
+            .map { it.substringBefore("-").substringBefore("_").lowercase() }
+            .distinct().sorted()
+
+    /** Swaps in a freshly fetched index. True when anything actually changed. */
+    fun applyRemoteCatalog(packs: List<ModelDescriptor>): Boolean {
+        if (packs.isEmpty()) return false
+        val changed = packs != catalogPacks
+        if (changed) catalogPacks = packs
+        return changed
+    }
 
     // --- IME voice-bar state (ported Whisper+ behaviour) ---
     private val imePrefs: SharedPreferences =
@@ -103,7 +129,10 @@ class AppGraph(private val context: Context) {
     }
 
     fun selectedPack(): ModelDescriptor =
-        DefaultCatalog.byId(selectedPackId) ?: DefaultCatalog.byId(DefaultCatalog.DEFAULT_PACK_ID)!!
+        catalogById(selectedPackId)
+            ?: catalogById(DefaultCatalog.DEFAULT_PACK_ID)
+            ?: catalogPacks.firstOrNull()
+            ?: DefaultCatalog.packs.first()
 
     /** Coordinator wired with Kotlin text rules (raw fallback built in). */
     fun coordinatorFor(engine: AsrEngine): DictationCoordinator =
@@ -159,7 +188,7 @@ class AppGraph(private val context: Context) {
     ): Pair<Transcript, String> {
         val candidates = buildList {
             add(selectedPack())
-            DefaultCatalog.packs.filter { isPackInstalled(it) }.forEach { add(it) }
+            catalogPacks.filter { isPackInstalled(it) }.forEach { add(it) }
         }.distinctBy { it.id }
 
         var lastError: Exception? = null

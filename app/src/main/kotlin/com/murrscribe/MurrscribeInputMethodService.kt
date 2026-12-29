@@ -236,7 +236,7 @@ class MurrscribeInputMethodService : InputMethodService() {
     /** Language picker: every language your installed packs already cover. */
     private fun showLanguagePicker(anchor: View) {
         val graph = appGraph()
-        val installed = com.murrscribe.core.DefaultCatalog.packs
+        val installed = graph.catalogPacks
             .filter { graph.isPackInstalled(it) }
         val languages = buildList {
             installed.forEach { pack ->
@@ -246,7 +246,7 @@ class MurrscribeInputMethodService : InputMethodService() {
                 add(graph.selectedLanguage)
                 // Still offer the default pack's languages so the user can
                 // pre-pick before downloading it.
-                com.murrscribe.core.DefaultCatalog.byId(
+                graph.catalogById(
                     com.murrscribe.core.DefaultCatalog.DEFAULT_PACK_ID,
                 )?.languages?.forEach { add(it.lowercase()) }
             }

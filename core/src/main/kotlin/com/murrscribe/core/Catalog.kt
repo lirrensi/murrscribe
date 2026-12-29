@@ -42,6 +42,11 @@ data class ModelDescriptor(
     val minRamMb: Int? = null,
     /** Licence identifier/name for the weights (kept per pack). */
     val license: String? = null,
+    /**
+     * UI grouping (model select sections): e.g. "Telegram tinyasr",
+     * "Sherpa-ONNX · Whisper". Empty = derive from [engineId]/[family].
+     */
+    val section: String = "",
 ) {
     val totalSizeBytes: Long get() = files.sumOf { it.sizeBytes }
 }

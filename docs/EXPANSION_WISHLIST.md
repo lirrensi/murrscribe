@@ -595,6 +595,24 @@ organizing straight away." Constraints from the owner:
   away" step), then build order per §7 revised proposal, spike items first
   where they gate design.
 
+**Remote catalog index (owner, 2026-12-29):** "I'm able to update the index
+on Git and the app would be able to read from that." **Implemented:** the
+Setup screen fetches `catalog.json` from this repo (raw GitHub URL in
+`RemoteCatalog.INDEX_URL`), validates it fully, caches it, and rebuilds the
+model list in place — new/changed packs reach installed phones with a plain
+`git push`, no app update. Bundled `DefaultCatalog` remains the offline
+fallback; any fetch/parse failure keeps the cached/bundled index untouched.
+Edit workflow + format: `docs/CATALOG_INDEX.md`; regenerate the index with
+`scripts/gen_catalog_index.py` after editing `DefaultCatalog.kt`.
+
+**Family-section model select (owner, 2026-12-29):** model list grouped by
+family sections (Telegram tinyasr, then one Sherpa-ONNX section per family)
+with a rich catalog (74 packs: Telegram's full 38-pack .tzf shelf plus
+36 Sherpa packs — Whisper ladder, Moonshine, SenseVoice,
+Paraformer, Dolphin, Zipformer/TinyASR-Zipformer, NeMo/Parakeet, GigaAM,
+Canary, Cohere) — "as rich as Handy". Streaming-only Sherpa repos excluded
+(adapter is offline-only); FireRed awaits an official Sherpa pack.
+
 ## References
 
 - HumType: <https://github.com/murdawkmedia/HumType> (Android, floating mic +
