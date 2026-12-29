@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="murrscribe_primary">#D0BCFF</color>
+    <color name="murrscribe_on_primary">#381E72</color>
+    <color name="murrscribe_secondary_container">#4A4458</color>
+    <color name="murrscribe_surface">#141218</color>
+    <color name="murrscribe_on_surface">#E6E0E9</color>
+    <color name="murrscribe_error">#F2B8B5</color>
+    <color name="murrscribe_coral">#FF6B57</color>
+</resources>

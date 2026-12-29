@@ -71,7 +71,7 @@ class SetupActivity : AppCompatActivity() {
         val languages = DefaultCatalog.allLanguages().ifEmpty { listOf("en") }
         val adapter = ArrayAdapter(
             this,
-            android.R.layout.simple_spinner_item,
+            R.layout.spinner_item,
             languages.map { languageLabel(it) },
         )
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
@@ -148,6 +148,9 @@ class SetupActivity : AppCompatActivity() {
                 }
                 return button.apply {
                     text = label
+                    textSize = 13f
+                    isAllCaps = false
+                    setPadding(dp(4), dp(8), dp(4), dp(8))
                     cornerRadius = dp(12)
                     layoutParams = LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f,

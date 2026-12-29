@@ -5,7 +5,10 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_ime_bar"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:paddingStart="16dp"
+    android:paddingTop="16dp"
+    android:paddingEnd="16dp"
+    android:paddingBottom="32dp">
 
     <TextView
         android:id="@+id/status"

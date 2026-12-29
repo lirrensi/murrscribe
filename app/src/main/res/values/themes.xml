@@ -10,5 +10,7 @@
         <item name="colorSurface">@color/murrscribe_surface</item>
         <item name="colorOnSurface">@color/murrscribe_on_surface</item>
         <item name="colorError">@color/murrscribe_error</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
 </resources>

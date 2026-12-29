@@ -34,7 +34,12 @@ class MurrscribeInputMethodService : InputMethodService() {
     private lateinit var status: TextView
 
     override fun onCreateInputView(): View {
-        val view = layoutInflater.inflate(R.layout.voice_service, null)
+        // The IME window's inflater carries the *system* dialog theme, which
+        // MaterialButton rejects (requires a MaterialComponents descendant).
+        // Inflate under our app theme instead.
+        val themedContext = android.view.ContextThemeWrapper(this, R.style.Theme_Murrscribe)
+        val view = layoutInflater.cloneInContext(themedContext)
+            .inflate(R.layout.voice_service, null)
         status = view.findViewById(R.id.status)
         val mic = view.findViewById<Button>(R.id.btnMic)
         mic.setOnTouchListener { _, event ->
