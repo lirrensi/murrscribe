@@ -144,8 +144,9 @@ class AppGraph(private val context: Context) {
      * The one engine-selection helper both doors share. Order: selected
      * pack, then any other installed pack. A pack that returns *blank*
      * text despite speech energy in the audio is not the end: retry it
-     * once on speech-trimmed, peak-normalized audio (quiet short
-     * utterances can fall under tinyasr's baked-in Silero thresholds),
+     * once on speech-trimmed, peak-normalized audio (short utterances at
+     * device capture levels can fall under tinyasr's baked-in Silero
+     * thresholds — see docs/FAIL_CASES.md case 001),
      * then fall through to the next installed engine (e.g. Sherpa Whisper,
      * which has no VAD gate). The fake engine is only ever reached when
      * no usable pack is installed at all.

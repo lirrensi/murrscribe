@@ -9,7 +9,8 @@ never leaves the phone.
 > replaces lives in the author's other checkout and is not modified by this
 > rewrite. Expect rough edges; the architecture wishlist and swarm-validated
 > decisions are in [`docs/EXPANSION_WISHLIST.md`](docs/EXPANSION_WISHLIST.md)
-> and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+> and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Documented on-device
+> failures (evidence + fixes) live in [`docs/FAIL_CASES.md`](docs/FAIL_CASES.md).
 
 ## Highlights (design)
 
