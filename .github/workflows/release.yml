@@ -30,8 +30,16 @@ jobs:
   build-release:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out the tagged source
-        uses: actions/checkout@v4
+      # Manual clone instead of actions/checkout: this repo uses the
+      # SHA-256 object format, and checkout@v4 failed on the first real
+      # run ("couldn't find remote ref <sha256>", git exit 128). Plain
+      # git clone negotiates the object format from the server correctly
+      # (verified locally against this repo's v0.1.0 tag).
+      - name: Check out the tagged source (manual clone)
+        run: |
+          git clone --depth 1 --branch "$GITHUB_REF_NAME" \
+            "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" .
+          git log --oneline -1
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
