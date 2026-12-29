@@ -3,6 +3,17 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
+// CI release signing (see .github/workflows/release.yml): when all four
+// env vars are present (maintainer keystore secret, or a CI-generated
+// ephemeral keystore), the release build is signed with them. Local builds
+// without the env vars keep the default unsigned release behaviour.
+val ciKeystorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+val ciKeystorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
+val ciKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull
+val ciKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+val hasReleaseSigning = ciKeystorePath != null && ciKeystorePassword != null &&
+    ciKeyAlias != null && ciKeyPassword != null
+
 android {
     namespace = "com.murrscribe"
     compileSdk = 35
@@ -17,9 +28,23 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(ciKeystorePath!!)
+                storePassword = ciKeystorePassword
+                keyAlias = ciKeyAlias
+                keyPassword = ciKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

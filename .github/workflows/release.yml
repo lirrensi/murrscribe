@@ -1,0 +1,125 @@
+# Release CI: pushing a version tag (e.g. v0.1.0) builds a signed release
+# APK and attaches it to a GitHub Release, ready to download/install.
+#
+#   git tag v0.1.0 && git push origin v0.1.0
+#
+# Signing: if the RELEASE_* secrets below exist they are used (stable
+# signature across releases). Without them CI generates an ephemeral
+# keystore for that run only — installable, but Android treats the next
+# release as a different signer, so testers must uninstall first.
+# Maintainer setup (repo Settings -> Secrets and variables -> Actions):
+#   RELEASE_KEYSTORE_BASE64  base64 of your .jks/.keystore file
+#   RELEASE_KEYSTORE_PASSWORD
+#   RELEASE_KEY_ALIAS
+#   RELEASE_KEY_PASSWORD
+#
+# "Run workflow" (workflow_dispatch) builds the same APK and stores it as
+# a workflow artifact, without creating a Release.
+name: Release APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the tagged source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK 35
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+
+      - name: Fetch pinned Sherpa-ONNX runtime (checksum-verified)
+        run: |
+          mkdir -p engine-sherpa/libs
+          curl -L --fail --retry 3 -o engine-sherpa/libs/sherpa-onnx-1.13.8.aar \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-1.13.8.aar
+          echo "633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96  engine-sherpa/libs/sherpa-onnx-1.13.8.aar" | sha256sum -c -
+
+      - name: Configure release signing
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            {
+              echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore"
+              echo "ANDROID_KEYSTORE_PASSWORD=$RELEASE_KEYSTORE_PASSWORD"
+              echo "ANDROID_KEY_ALIAS=$RELEASE_KEY_ALIAS"
+              echo "ANDROID_KEY_PASSWORD=$RELEASE_KEY_PASSWORD"
+              echo "SIGNING_MODE=maintainer release keystore (stable signature across releases)"
+            } >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/ci-keystore.jks" \
+              -alias murrscribe -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass murrscribe-ci -keypass murrscribe-ci \
+              -dname "CN=Murrscribe CI, O=Murrscribe, C=XX"
+            {
+              echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/ci-keystore.jks"
+              echo "ANDROID_KEYSTORE_PASSWORD=murrscribe-ci"
+              echo "ANDROID_KEY_ALIAS=murrscribe"
+              echo "ANDROID_KEY_PASSWORD=murrscribe-ci"
+              echo "SIGNING_MODE=ephemeral CI keystore (installable test build; signature changes every release - uninstall the old build before installing a new one. Maintainers: add the RELEASE_* secrets for stable signing)"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Build signed release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --stacktrace
+
+      - name: Name the APK and checksum it
+        id: apk
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            APK_NAME="murrscribe-${GITHUB_REF_NAME}.apk"
+          else
+            APK_NAME="murrscribe-manual.apk"
+          fi
+          cp app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+          sha256sum "$APK_NAME" > SHA256SUMS.txt
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+          ls -lh "$APK_NAME"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.apk_name }}
+          path: |
+            ${{ steps.apk.outputs.apk_name }}
+            SHA256SUMS.txt
+
+      - name: Attach APK to the GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Murrscribe ${{ github.ref_name }}
+          body: |
+            **Install:** download `${{ steps.apk.outputs.apk_name }}` (Android, arm64), open it to install, then in the app pick your language and download a model pack — dictation is fully offline afterwards.
+            **Signing:** ${{ env.SIGNING_MODE }}
+            See `SHA256SUMS.txt` for the APK checksum.
+          files: |
+            ${{ steps.apk.outputs.apk_name }}
+            SHA256SUMS.txt
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -20,6 +20,11 @@
 > in [`docs/`](docs/) — start with
 > [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
+<p align="center">
+  <a href="https://github.com/lirrensi/murrscribe/releases/latest"><strong>⬇ Download the latest APK</strong></a>
+  <br>Android (arm64) · install, open, download a model pack for your language, then just talk.
+</p>
+
 ## Start here — the whole idea in 10 seconds
 
 - 🎙️ **Hold the mic and talk.** Release, and the text lands at your cursor —
@@ -73,8 +78,10 @@ how the app is put together.
 You need: an Android phone (arm64), a few minutes, and internet for the
 first step only.
 
-1. **Install Murrscribe** — build it from source below
-   ([Build from source](#build-from-source)), install the APK, open it.
+1. **Install Murrscribe** — grab the APK from
+   [Downloads](https://github.com/lirrensi/murrscribe/releases/latest)
+   (CI builds one for every release tag), or build it yourself below
+   ([Build from source](#build-from-source)). Open the app afterwards.
 2. **Pick your language and download a model** (Model setup). The app
    marks packs that cover your language; a few dozen MB is typical.
    This download is the *only* network step dictation ever needs.
@@ -247,6 +254,13 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"  # your JDK
 ```powershell
 .\gradlew.bat :feature-floating:testDebugUnitTest :text-rules:test :model-manager:test
 ```
+
+**Releases (maintainers):** pushing a tag like `v0.1.0` runs
+[`.github/workflows/release.yml`](.github/workflows/release.yml), which
+builds a signed APK and attaches it to a GitHub Release. Signing uses the
+`RELEASE_KEYSTORE_BASE64` / `RELEASE_KEYSTORE_PASSWORD` / `RELEASE_KEY_ALIAS` /
+`RELEASE_KEY_PASSWORD` repo secrets when set; without them CI signs with an
+ephemeral key (installable, but the signature changes per release).
 
 Then install `app/build/outputs/apk/debug/app-debug.apk` (e.g.
 `adb install -r app\build\outputs\apk\debug\app-debug.apk`) and follow
