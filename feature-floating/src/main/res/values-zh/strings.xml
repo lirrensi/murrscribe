@@ -10,6 +10,7 @@
     <string name="float_inserted">已插入。未发送任何内容。</string>
     <string name="float_cancelled">已取消</string>
     <string name="float_mic_failed">麦克风启动失败</string>
+    <string name="float_mic_permission_needed">需要麦克风权限 — 请打开 Murrscribe 允许使用</string>
     <string name="float_no_audio">未捕获音频</string>
     <string name="float_engine_not_wired">应用尚未接通听写引擎</string>
     <string name="float_no_speech">未听到语音</string>

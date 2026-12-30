@@ -1,11 +1,13 @@
 package com.murrscribe.feature.floating
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -52,7 +54,30 @@ class FloatingCaptureService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForegroundNotification()
+        // Belt-and-braces (the accessibility door checks first): a typed
+        // microphone FGS without RECORD_AUDIO — e.g. revoked by Android's
+        // auto-reset between press and start — must stop cleanly here,
+        // never throw out of startForeground and crash-loop on restart.
+        // STOP/CANCEL fall through: they need no promotion to take effect.
+        if (intent?.action == ACTION_START &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            Log.w(TAG, "capture START refused: RECORD_AUDIO not granted")
+            FloatingHost.isCapturing = false
+            FloatingHost.showState(FloatingUiState.Idle)
+            FloatingHost.showStatus(getString(R.string.float_mic_permission_needed))
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (!startForegroundNotification() && intent?.action == ACTION_START) {
+            Log.w(TAG, "capture START refused: foreground promotion denied")
+            FloatingHost.isCapturing = false
+            FloatingHost.showState(FloatingUiState.Idle)
+            FloatingHost.showStatus(getString(R.string.float_mic_permission_needed))
+            stopSelf()
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             ACTION_START -> {
                 generation = intent.getLongExtra(EXTRA_GENERATION, -1L)
@@ -355,7 +380,8 @@ class FloatingCaptureService : Service() {
         }
     }
 
-    private fun startForegroundNotification() {
+    /** @return false if Android refused the promotion (permission lost). */
+    private fun startForegroundNotification(): Boolean {
         val manager = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
@@ -389,10 +415,16 @@ class FloatingCaptureService : Service() {
                 )
                 .setOngoing(true)
                 .build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        } else {
-            startForeground(NOTIF_ID, notification)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else {
+                startForeground(NOTIF_ID, notification)
+            }
+            true
+        } catch (e: SecurityException) {
+            Log.w(TAG, "startForeground denied: ${e.message}")
+            false
         }
     }
 

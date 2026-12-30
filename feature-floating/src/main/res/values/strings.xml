@@ -10,6 +10,7 @@
     <string name="float_inserted">Inserted. Nothing was sent.</string>
     <string name="float_cancelled">Cancelled</string>
     <string name="float_mic_failed">Microphone failed to start</string>
+    <string name="float_mic_permission_needed">Microphone permission needed — open Murrscribe to allow it</string>
     <string name="float_no_audio">No audio captured</string>
     <string name="float_engine_not_wired">Dictation engine not wired by app</string>
     <string name="float_no_speech">No speech heard</string>

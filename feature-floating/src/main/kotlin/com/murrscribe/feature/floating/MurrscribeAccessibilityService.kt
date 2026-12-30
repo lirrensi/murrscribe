@@ -1,5 +1,6 @@
 package com.murrscribe.feature.floating
 
+import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
 import android.app.KeyguardManager
@@ -8,6 +9,7 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -871,6 +873,22 @@ class MurrscribeAccessibilityService : AccessibilityService() {
         when (event.action) {
             GestureMachine.Action.START -> {
                 val target = event.target ?: return
+                // RECORD_AUDIO can vanish without any user tap (Android
+                // auto-revoke/hibernation). Starting the typed-mic FGS
+                // without it throws SecurityException and kills the
+                // process, which ActivityManager then restart-loops.
+                // Refuse with a spoken hint instead — the IME door and
+                // MainActivity already guard this; the bubble must too.
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    guard.cancel()
+                    refuse(
+                        "microphone permission denied",
+                        getString(R.string.float_mic_permission_needed),
+                    )
+                    return
+                }
                 val generation = guard.bind(target)
                 sendCaptureAction(FloatingCaptureService.ACTION_START, generation)
             }

@@ -10,6 +10,7 @@
     <string name="float_inserted">Вставлено. Ничего не отправлено.</string>
     <string name="float_cancelled">Отменено</string>
     <string name="float_mic_failed">Не удалось запустить микрофон</string>
+    <string name="float_mic_permission_needed">Нужно разрешение на микрофон — откройте Murrscribe, чтобы разрешить</string>
     <string name="float_no_audio">Аудио не записано</string>
     <string name="float_engine_not_wired">Движок диктовки не подключён приложением</string>
     <string name="float_no_speech">Речь не услышана</string>

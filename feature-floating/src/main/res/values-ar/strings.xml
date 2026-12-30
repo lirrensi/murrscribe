@@ -10,6 +10,7 @@
     <string name="float_inserted">تم الإدراج. لم يُرسل شيء.</string>
     <string name="float_cancelled">أُلغي</string>
     <string name="float_mic_failed">فشل بدء الميكروفون</string>
+    <string name="float_mic_permission_needed">إذن الميكروفون مطلوب — افتح Murrscribe للسماح به</string>
     <string name="float_no_audio">لم يُلتقط صوت</string>
     <string name="float_engine_not_wired">محرك الإملاء غير موصّل من التطبيق</string>
     <string name="float_no_speech">لم يُسمع كلام</string>

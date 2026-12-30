@@ -10,6 +10,7 @@
     <string name="float_inserted">Inséré. Rien n’a été envoyé.</string>
     <string name="float_cancelled">Annulé</string>
     <string name="float_mic_failed">Échec du démarrage du microphone</string>
+    <string name="float_mic_permission_needed">Autorisation du microphone requise — ouvrez Murrscribe pour l’autoriser</string>
     <string name="float_no_audio">Aucun audio capturé</string>
     <string name="float_engine_not_wired">Moteur de dictée non connecté par l’appli</string>
     <string name="float_no_speech">Aucune parole entendue</string>
