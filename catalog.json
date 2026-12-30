@@ -2428,7 +2428,7 @@
       ],
       "engineId": "sherpa-onnx",
       "family": "transducer",
-      "section": "Sherpa-ONNX · NeMo / Parakeet",
+      "section": "Sherpa-ONNX · GigaAM (Sber)",
       "minRamMb": 2048,
       "license": "GigaAM (Sber, see upstream LICENSE)",
       "files": [
@@ -2471,7 +2471,7 @@
       ],
       "engineId": "sherpa-onnx",
       "family": "transducer",
-      "section": "Sherpa-ONNX · NeMo / Parakeet",
+      "section": "Sherpa-ONNX · GigaAM (Sber)",
       "minRamMb": 2048,
       "license": "GigaAM v4 (MIT)",
       "files": [

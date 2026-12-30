@@ -14,7 +14,9 @@ import com.murrscribe.core.ModelDescriptor
 import com.murrscribe.core.DictationCoordinator
 import com.murrscribe.core.Transcript
 import com.murrscribe.engine.fake.FakeAsrEngine
+import com.murrscribe.engine.remote.RemoteAsrConfig
 import com.murrscribe.engine.remote.RemoteAsrEngine
+import com.murrscribe.engine.remote.RemoteProviders
 import com.murrscribe.engine.sherpa.SherpaLanguageDetector
 import com.murrscribe.engine.sherpa.SherpaOnnxEngine
 import com.murrscribe.engine.tinyasr.TinyAsrEngine
@@ -163,6 +165,49 @@ class AppGraph(private val context: Context) {
         get() = settingsPrefs.getString("theme_mode", "system") ?: "system"
         set(value) = settingsPrefs.edit().putString("theme_mode", value).apply().let { }
 
+    // --- remote transcription (opt-in; off = fully offline) ------------------
+    // Explicit owner choice only: when on, each finished dictation is sent
+    // to the provider below. The API key lives in this device's preference
+    // store only — never synced, never in backups of the models dir.
+
+    var remoteEnabled: Boolean
+        get() = settingsPrefs.getBoolean("remote_enabled", false)
+        set(value) = settingsPrefs.edit().putBoolean("remote_enabled", value).apply().let { }
+
+    var remoteProviderId: String
+        get() = settingsPrefs.getString("remote_provider_id", "openai") ?: "openai"
+        set(value) = settingsPrefs.edit().putString("remote_provider_id", value).apply().let { }
+
+    var remoteApiKey: String
+        get() = settingsPrefs.getString("remote_api_key", "") ?: ""
+        set(value) = settingsPrefs.edit().putString("remote_api_key", value).apply().let { }
+
+    /** Blank = the selected provider preset's default model. */
+    var remoteModel: String
+        get() = settingsPrefs.getString("remote_model", "") ?: ""
+        set(value) = settingsPrefs.edit().putString("remote_model", value).apply().let { }
+
+    /** Blank = the selected provider preset's endpoint. */
+    var remoteEndpoint: String
+        get() = settingsPrefs.getString("remote_endpoint", "") ?: ""
+        set(value) = settingsPrefs.edit().putString("remote_endpoint", value).apply().let { }
+
+    fun remoteConfig(): RemoteAsrConfig = RemoteAsrConfig(
+        endpointUrl = remoteEndpoint,
+        apiKey = remoteApiKey,
+        model = remoteModel,
+        providerId = remoteProviderId,
+    )
+
+    /** True when remote dictation can actually be attempted right now. */
+    fun remoteReady(): Boolean {
+        val cfg = remoteConfig()
+        if (cfg.resolvedEndpointUrl() == null) return false
+        val preset = RemoteProviders.byId(remoteProviderId)
+        if (preset?.requiresApiKey == true && remoteApiKey.isBlank()) return false
+        return true
+    }
+
     /** Pushes the floating-door settings across the module bridge. */
     fun syncFloatingSettings() {
         FloatingHost.quietStopMs = floatingQuietStopMs
@@ -284,6 +329,31 @@ class AppGraph(private val context: Context) {
 
         var lastError: Exception? = null
         var lastBlank: Pair<Transcript, String>? = null
+
+        // Remote first — but only when the user explicitly turned it on in
+        // Settings (and it is fully configured). Any failure (network, bad
+        // key, blank result) falls through to the local rescue chain below,
+        // so dictation stays offline-capable exactly as before.
+        if (remoteReady()) {
+            val preset = RemoteProviders.byId(remoteProviderId)
+            val label = "Remote · ${preset?.displayName ?: remoteProviderId}"
+            try {
+                val engine = RemoteAsrEngine(remoteConfig())
+                val remoteLang = hint ?: selectedLanguage
+                val result = withContext(Dispatchers.Default) {
+                    coordinatorFor(engine).transcribe(samples, remoteLang)
+                }
+                if (result.text.isNotBlank()) return result to label
+                Log.d(TAG, "empty result from $label; trying local engines")
+                lastBlank = result to label
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "$label failed (${e.message}); trying local engines")
+                lastError = e
+            }
+        }
+
         for (pack in candidates) {
             if (!isPackInstalled(pack)) continue
             val lang = languageFor(pack, hint)

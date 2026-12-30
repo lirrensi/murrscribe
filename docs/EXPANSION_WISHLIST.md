@@ -771,7 +771,10 @@ switch language*, one-off per dictation).
 - Settings UI for existing engine-side prefs: bubble size/opacity (service
   already reads them), steady-taps, volume-key shortcut service,
   Bluetooth-mic routing, zh simplified conversion, backtrack rules
-- Remote-engine settings UI (endpoint/key/model); small-model text
+- Remote-engine settings UI (endpoint/key/model) — **implemented**:
+  Settings → Remote transcription (11 provider presets, opt-in, tried
+  first with local fallback, keyless request preview + mock-HTTP syntax
+  tests; `docs/REMOTE_PROVIDERS.md`). Small-model text
   post-processing stage (future want 2, §6) — local ONNX or user endpoint
 - Text-polish mini-model shootout **deferred 2026-12-30 (owner: record
   research, build later)** — ≤1 GB RAM law, candidate re-ranking, runtime

@@ -14,69 +14,15 @@
   no internet needed after the one-time model download.
 </p>
 
-> **Status:** active development, device-tested on a Pixel 7a. This Kotlin
-> rewrite replaced a proven Java prototype (kept untouched in the author's
-> other checkout as baseline/reference). Design history and evidence live
-> in [`docs/`](docs/) — start with
-> [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
-
 <p align="center">
   <a href="https://github.com/lirrensi/murrscribe/releases/latest"><strong>⬇ Download the latest APK</strong></a>
   <br>Android (arm64) · install, open, download a model pack for your language, then just talk.
 </p>
 
-## Start here — the whole idea in 10 seconds
-
-- 🎙️ **Hold the mic and talk.** Release, and the text lands at your cursor —
-  in messages, notes, email, search, anywhere you type.
-- 🔒 **Private by design.** Speech recognition runs *on your phone*. Your
-  voice and words are never uploaded.
-- 🌍 **Your language, your size.** The app itself is small (~50 MB). You
-  download only the voice-model pack for the language you speak
-  (77 to choose from), then it works even in airplane mode.
-- 🫧 **Two ways to dictate — pick either or both.** A voice-bar keyboard,
-  or a little floating mic bubble that sits beside your own keyboard.
-  Nothing is forced on you; each is a separate, opt-in Android setting.
-
-## How it works — in 20 seconds
-
-```
-  You speak  →  Mic button  →  Model on your phone  →  Clean-up rules  →  Text at cursor
-                                  (offline)               (optional)
-```
-
-1. **You press and hold** the mic (keyboard bar or floating bubble) and talk.
-2. **The app records** a few seconds of audio on the device.
-3. **An on-device model turns speech into text** — the model you downloaded
-   in step 1 of setup. Nothing leaves the phone.
-4. **Text is inserted right where you were typing**, verified to actually
-   land; only if a stubborn app drops it does Murrscribe fall back to
-   offering Insert/Copy instead.
-
-That's it. Everything below is detail: which models, which settings, and
-how the app is put together.
-
-## Why Murrscribe?
-
-- **Your voice stays yours.** Dictation is fully offline — usable in
-  airplane mode, on a train, anywhere. The only network use ever is
-  downloading a model pack you chose (and refreshing the pack catalog).
-- **No keyboard switching.** The floating bubble works *beside* whatever
-  keyboard you already use, so you don't have to change keyboards to talk.
-- **Speak at normal volume, even short phrases.** A rescue chain retries
-  quiet/short utterances with level normalisation, then falls through to
-  your next installed model — instead of silently returning nothing.
-- **Small app, honest sizes.** No model weights are bundled. Download a
-  ~35 MB pack for everyday use, or a larger, more accurate one if your
-  phone can handle it — Setup shows sizes and coverage before you commit.
-- **Live text while you speak** (floating bubble + a streaming pack):
-  provisional words appear as you talk and settle into the final text
-  when you release.
-
 ## Try it (Android)
 
-You need: an Android phone (arm64), a few minutes, and internet for the
-first step only.
+You need: an Android phone (arm64 — no iPhone/desktop build), a few
+minutes, and internet for the first step only.
 
 1. **Install Murrscribe** — grab the APK from
    [Downloads](https://github.com/lirrensi/murrscribe/releases/latest)
@@ -89,7 +35,9 @@ first step only.
    enable the **Murrscribe keyboard** in Android's keyboard settings, and/or
    enable the **floating mic** in Accessibility settings (+ overlay
    permission). Each must be switched on by you — nothing self-enables.
-4. **Talk.** Open any text field, hold the mic, speak, release.
+4. **Talk.** Open any text field, hold the mic, speak, release — the text
+   lands at your cursor (insertion is verified; Insert/Copy is offered
+   only if an app drops it).
 
 Tip: after step 2 you can switch on airplane mode and dictate happily.
 
@@ -102,42 +50,7 @@ Tip: after step 2 you can switch on airplane mode and dictate happily.
 - **Want maximum accuracy?** Setup lists bigger packs too — check the
   size/RAM notes; a phone-friendly pack you enjoy beats a giant one
   that loads slowly.
-- **Changed your mind?** Download another pack any time. The app tries
-  your selected model first, then other installed models, and tells you
-  clearly if nothing usable is installed yet.
-
-## Questions people ask
-
-**Is my voice uploaded anywhere?**
-No. The built-in engines run entirely on-device; dictation works in
-airplane mode. Network is used only to download model packs and to
-refresh the (optional) remote pack catalog.
-
-**Why does it ask for Accessibility / overlay permission?**
-Only for the *floating bubble* door: Android requires the Accessibility
-service + overlay so the bubble can appear over other apps and insert
-text at the cursor. The keyboard-bar door needs neither. Both are
-off until you turn them on, and the bubble hides itself in password
-fields and sensitive apps.
-
-**Which languages can I speak?**
-77 downloadable packs cover everything from English-only fast packs to
-40-language bundles — Setup groups them by family and shows each pack's
-language coverage. The bar's language button always lists the languages
-your *installed* packs cover.
-
-**What language is the app itself in?**
-Bundled interface translations: English, العربية, 中文， Français,
-Русский， Español (Arabic RTL layouts included), following your system
-or per-app language, with English fallback.
-
-**iPhone / desktop?**
-Android only (arm64) for now.
-
-**What does it cost?**
-Free and open source under GPLv3 (see Licence below).
-
----
+- **Changed your mind?** Download another pack any time.
 
 ## Everything it does (the details)
 
@@ -185,7 +98,8 @@ offline afterwards (airplane mode included). The bundled catalog has
 | **Sherpa-ONNX · Paraformer** | 3 | zh, zh/en bilingual, en |
 | **Sherpa-ONNX · Dolphin** | 2 | base zh/en; small = 40 Eastern languages |
 | **Sherpa-ONNX · Zipformer** | 10 | en, ru, zh-CTC + per-language TinyASR-Zipformer |
-| **Sherpa-ONNX · NeMo / Parakeet** | 7 | Parakeet TDT 0.6B v2/v3 + 110M (large, RAM-gated), Fast-Conformer 10-language transducer/CTC, GigaAM v3 Russian + v4 ru/en |
+| **Sherpa-ONNX · NeMo / Parakeet** | 5 | Parakeet TDT 0.6B v2/v3 + 110M (large, RAM-gated), Fast-Conformer 10-language transducer/CTC |
+| **Sherpa-ONNX · GigaAM (Sber)** | 2 | v3 Russian + v4 punct ru/en — Zipformer-encoder RNN-T models (Sherpa exports them under a `nemo-transducer` repo name; they are not NeMo/Parakeet) |
 | **Sherpa-ONNX · Streaming (live)** | 2 | Streaming Zipformer EN + RU small — live partial insertion in the floating bubble |
 | **Sherpa-ONNX · Canary & Cohere** | 2 | Canary 180M Flash (en/es/de/fr), Cohere Transcribe 2.0 Nano (14 languages, large) |
 
@@ -193,9 +107,12 @@ Engines behind the catalog: **Telegram tinyasr** (default; tiny, fast,
 ~35 MB packs — its own native runtime, the one deliberate exception),
 **Sherpa-ONNX** (the unified ONNX speech runtime — Whisper, Parakeet,
 Moonshine, SenseVoice, Paraformer, Dolphin, Zipformer, NeMo, Canary,
-Cohere… via one adapter per Sherpa config shape), and an experimental
-**remote engine** (OpenAI-compatible endpoint, behind the same contract;
-no settings UI yet). A pack that returns nothing on speech falls through a
+Cohere… via one adapter per Sherpa config shape), and an opt-in
+**remote engine** (Settings → Remote transcription: OpenAI, Groq, Mistral,
+DeepInfra, ElevenLabs, Deepgram, Azure, Google, Hugging Face, AssemblyAI,
+or your own OpenAI-compatible server — off by default, local engines remain
+the fallback; see [`docs/REMOTE_PROVIDERS.md`](docs/REMOTE_PROVIDERS.md)).
+A pack that returns nothing on speech falls through a
 rescue chain: gain-normalized retry → next installed pack → clearly
 labelled fake engine only if nothing usable is installed.
 
@@ -213,9 +130,7 @@ Settings → **Detect spoken language** (default off), then pick the detector:
 - **Sherpa Whisper LID** — Sherpa-ONNX language identification reusing an
   installed multilingual Whisper pack (no extra download)
 
-Detection failure always falls back to your picked language. (Telegram's
-dedicated TinyLID model needs a newer native library than our pinned one —
-backlog spike, documented in [`docs/SETTINGS_INVENTORY.md`](docs/SETTINGS_INVENTORY.md).)
+Detection failure always falls back to your picked language.
 
 ### Settings that matter
 
@@ -234,9 +149,7 @@ backlog spike, documented in [`docs/SETTINGS_INVENTORY.md`](docs/SETTINGS_INVENT
 
 Recognition → deterministic Kotlin rules (personal dictionary +
 language-gated hesitation cleanup; raw wording always preserved) →
-insertion. A configurable small-model post-processing stage (local ONNX or
-your own remote endpoint) is planned as a future, explicitly opt-in step —
-see the wishlist.
+insertion.
 
 ## Build from source
 
@@ -255,17 +168,15 @@ $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"  # your JDK
 .\gradlew.bat :feature-floating:testDebugUnitTest :text-rules:test :model-manager:test
 ```
 
-**Releases (maintainers):** pushing a tag like `v0.1.0` runs
+**Releases (maintainers):** pushing a tag like `v0.1.1` runs
 [`.github/workflows/release.yml`](.github/workflows/release.yml), which
-builds a signed APK and attaches it to a GitHub Release. Signing uses the
-`RELEASE_KEYSTORE_BASE64` / `RELEASE_KEYSTORE_PASSWORD` / `RELEASE_KEY_ALIAS` /
-`RELEASE_KEY_PASSWORD` repo secrets when set; without them CI signs with an
-ephemeral key (installable, but the signature changes per release).
+builds a signed APK (stable signer, via the `RELEASE_KEYSTORE_BASE64` /
+`RELEASE_KEYSTORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD`
+repo secrets) and attaches it to a GitHub Release.
 
 Then install `app/build/outputs/apk/debug/app-debug.apk` (e.g.
 `adb install -r app\build\outputs\apk\debug\app-debug.apk`) and follow
-[Try it](#try-it-android) above. The only network use is downloading model
-packs and refreshing the catalog index. Dictation itself is fully offline.
+[Try it](#try-it-android) above.
 
 ## Module map (separation first, on purpose)
 
@@ -276,7 +187,7 @@ packs and refreshing the catalog index. Dictation itself is fully offline.
 | `:audio` | `AudioRecord` capture (16 kHz mono PCM16, pre-warmed recorder) |
 | `:engine-tinyasr` | Telegram tinyasr adapter (default engine) + prebuilt `libtinyasr.so` (JNI names are FQCN-bound — keep `com.murrscribe.asr.TinyAsr`) |
 | `:engine-sherpa` | Sherpa-ONNX adapter (pinned AAR v1.13.8) + Whisper-LID detector |
-| `:engine-remote` | User-endpoint remote ASR (OpenAI-compatible multipart) |
+| `:engine-remote` | Provider-preset remote ASR (OpenAI-compatible multipart + Deepgram/Azure/Google/ElevenLabs/HF/AssemblyAI wire shapes; keyless syntax tests) |
 | `:engine-fake` | Deterministic fake engine for tests/previews |
 | `:text-rules` | Kotlin text post-processing (dictionary, language-gated hesitation cleanup) |
 | `:model-manager` | SHA-256 verification, resumable downloads, atomic installs |
@@ -306,37 +217,21 @@ Whisper MIT, NVIDIA Parakeet/Canary CC BY 4.0, Moonshine MIT, Dolphin
 Apache-2.0, … per-pack licences are recorded in the catalog). Weights are
 downloaded, never bundled.
 
-## Acknowledgements — borrowed, ported, referenced
+## Acknowledgements
 
-This app stands on other people's work, gratefully:
-
-- **[Whisper+](https://github.com/woheller69/whisperIMEplus)** (woheller69, GPLv3) —
-  the original voice-bar IME this project forked from; its bar behaviour,
-  recorder parameters and settings shaped ours.
-- **[HumType](https://github.com/murdawkmedia/HumType)** (murdawkmedia, MIT) —
-  the floating-mic + Accessibility door (bubble, gestures, destination
-  guard, fake-IME ranked insertion) is ported from it.
+- **[Whisper+](https://github.com/woheller69/whisperIMEplus)** (GPLv3) — the
+  voice-bar IME this project forked from.
+- **[HumType](https://github.com/murdawkmedia/HumType)** (MIT) — the
+  floating-mic + Accessibility door is ported from it.
 - **[Telegram TinyASR](https://huggingface.co/TelegramMessenger/TinyASR)**
-  (Telegram; engine source at
-  [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr)) — the default
-  ASR engine, its 38 language packs, and the Silero VAD inside them.
-  Integration reference: [Telegram-Android](https://github.com/TelegramMessenger/Telegram-Android).
-- **[Sherpa-ONNX](https://github.com/k2-fsa/sherpa-onnx)** (k2-fsa, Apache-2.0) —
-  the unified ONNX speech runtime (incl. ONNX Runtime) and its published
-  model packages; never ship a second `onnxruntime-android`.
-- **[Handy](https://github.com/cjpais/Handy)** (cjpais) — desktop reference
-  architecture (shared runtimes shipped, weights downloaded); pattern
-  borrowed, no code ported.
+  (source: [dkaraush/tinyasr](https://github.com/dkaraush/tinyasr)) — the
+  default engine and its 38 language packs (incl. Silero VAD)
+- **[Sherpa-ONNX](https://github.com/k2-fsa/sherpa-onnx)** (Apache-2.0) —
+  the unified ONNX speech runtime and its model packages.
+- **[Handy](https://github.com/cjpais/Handy)** — desktop reference
+  architecture (runtimes shipped, weights downloaded); pattern only.
 - **[Silero VAD](https://github.com/snakers4/silero-vad)** (MIT) — the VAD
   model inside tinyasr packs.
-- Model publishers behind the catalog packs: OpenAI (Whisper), NVIDIA
-  (Parakeet, Canary, NeMo), UsefulSensors (Moonshine), FunAudioLLM/FunASR
-  (SenseVoice, Paraformer, Fun-ASR Nano), DataoceanAI (Dolphin), k2-fsa
-  icefall (Zipformer), Sber (GigaAM), Cohere (Transcribe), Alphacep (Vosk
-  RU export) — each pack's licence is recorded in its catalog entry.
-- App artwork (owner-provided): the wide splash (`assets/splash.jpg`, the
-  banner above), the vertical splash source
-  (`assets/splash-vertical-source.webp`, compressed to the full-screen
-  in-app launch splash by `scripts/generate_splash_image.py`), and the
-  app icon (`assets/murrscribe-icon.svg`, traced from owner-provided
-  source artwork by `scripts/generate_logo_assets.py`).
+- Catalog model publishers: OpenAI, NVIDIA, UsefulSensors, FunAudioLLM,
+  DataoceanAI, k2-fsa icefall, Sber, Cohere, Alphacep — per-pack licences
+  are recorded in the catalog.

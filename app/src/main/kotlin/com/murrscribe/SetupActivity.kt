@@ -148,7 +148,11 @@ class SetupActivity : AppCompatActivity() {
                     "canary", "cohere" -> "Canary & Cohere"
                     "nemo" -> "NeMo / Parakeet"
                     "zipformerctc" -> "Zipformer"
-                    "transducer" -> "Zipformer"
+                    // "transducer" deliberately unmapped: it is the shared
+                    // encoder/decoder/joiner RNN-T format (Zipformer, NeMo,
+                    // GigaAM, TinyASR-Zipformer...), not an architecture —
+                    // labelling it "Zipformer" misnames every other family
+                    // that uses it. Falls through to "Transducer".
                     else -> descriptor.family.replaceFirstChar { it.titlecase() }
                 }
                 else -> descriptor.engineId

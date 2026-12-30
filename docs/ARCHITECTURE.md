@@ -52,8 +52,13 @@ Catalog dataflow: `DefaultCatalog` (bundled Kotlin) ⇄ `catalog.json`
   canary, cohere, firered-ready, dolphin); pack discovery by filename with
   int8 preference; native work confined to `Dispatchers.Default`; explicit
   `release()`. `SherpaLanguageDetector` adds SLID on the same AAR.
-- `:engine-remote` — OpenAI-compatible multipart ASR adapter (endpoint/key/
-  model/language configurable in code; no settings UI yet).
+- `:engine-remote` — provider-preset remote ASR behind the same contract
+  (Settings → Remote transcription, opt-in/off by default): OpenAI-compatible
+  multipart (OpenAI/Groq/Mistral/DeepInfra/custom server) plus Deepgram,
+  Azure, Google, ElevenLabs, Hugging Face and AssemblyAI (upload+poll) wire
+  shapes; request building is pure/testable without a key
+  (`RemoteRequestBuilder`), see `docs/REMOTE_PROVIDERS.md`. `AppGraph`
+  tries it first only when enabled+configured, else the local rescue chain.
 - `:engine-fake` — deterministic engine for tests/previews.
 - `:text-rules` — Kotlin post-processing: personal dictionary (longest
   whole-phrase, case-insensitive) + language-gated English hesitation

@@ -4,11 +4,16 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
@@ -16,6 +21,8 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.divider.MaterialDivider
 import com.google.android.material.radiobutton.MaterialRadioButton
 import com.google.android.material.switchmaterial.SwitchMaterial
+import com.murrscribe.engine.remote.RemoteProviders
+import com.murrscribe.engine.remote.RemoteRequestBuilder
 
 /**
  * The app's Settings page (donor inventories: Whisper+ SettingsActivity and
@@ -168,6 +175,105 @@ class SettingsActivity : AppCompatActivity() {
             getString(R.string.set_cleanup_sub),
             graph.cleanupEnabled,
         ) { graph.cleanupEnabled = it }
+
+        // ------------------------------------------------ remote (opt-in)
+        section(getString(R.string.sec_remote))
+        val remoteCard = card()
+        val remoteFields = mutableListOf<EditText>()
+        var modelEdit: EditText? = null
+        var endpointEdit: EditText? = null
+        fun refreshRemoteHints() {
+            val preset = RemoteProviders.byId(graph.remoteProviderId)
+            val defaultModel = preset?.defaultModel.orEmpty()
+            modelEdit?.hint = if (defaultModel.isBlank()) {
+                getString(R.string.set_remote_model)
+            } else {
+                "${getString(R.string.set_remote_model)} — blank = $defaultModel"
+            }
+            val presetEndpoint = preset?.endpointUrl.orEmpty()
+            endpointEdit?.hint = if (presetEndpoint.isBlank()) {
+                "http://192.168.1.10:8000/v1/audio/transcriptions"
+            } else {
+                "Blank = $presetEndpoint"
+            }
+        }
+        fun setRemoteFieldsEnabled(on: Boolean) {
+            for (f in remoteFields) {
+                f.isEnabled = on
+                f.alpha = if (on) 1f else 0.45f
+            }
+        }
+        switchRow(
+            remoteCard,
+            getString(R.string.set_remote),
+            getString(R.string.set_remote_sub),
+            graph.remoteEnabled,
+        ) { on ->
+            graph.remoteEnabled = on
+            setRemoteFieldsEnabled(on)
+        }
+        divider(remoteCard)
+        textIn(remoteCard, getString(R.string.set_remote_provider), bold = true)
+        radioGroup(
+            remoteCard,
+            RemoteProviders.presets.map { Triple(it.id, it.displayName, it.subtitle) },
+            { graph.remoteProviderId },
+        ) { id ->
+            graph.remoteProviderId = id
+            // Switching providers resets model/endpoint overrides to the new
+            // preset's defaults (the old provider's values would be wrong).
+            graph.remoteModel = ""
+            graph.remoteEndpoint = ""
+            modelEdit?.setText("")
+            endpointEdit?.setText("")
+            refreshRemoteHints()
+        }
+        divider(remoteCard)
+        remoteFields += inputRow(
+            remoteCard,
+            getString(R.string.set_remote_key),
+            getString(R.string.set_remote_key_sub),
+            password = true,
+            initial = graph.remoteApiKey,
+        ) { graph.remoteApiKey = it }
+        divider(remoteCard)
+        modelEdit = inputRow(
+            remoteCard,
+            getString(R.string.set_remote_model),
+            "",
+            password = false,
+            initial = graph.remoteModel,
+        ) { graph.remoteModel = it }
+        remoteFields += modelEdit
+        divider(remoteCard)
+        endpointEdit = inputRow(
+            remoteCard,
+            getString(R.string.set_remote_endpoint),
+            "",
+            password = false,
+            initial = graph.remoteEndpoint,
+        ) { graph.remoteEndpoint = it }
+        remoteFields += endpointEdit
+        refreshRemoteHints()
+        setRemoteFieldsEnabled(graph.remoteEnabled)
+        hint(remoteCard, getString(R.string.set_remote_hint))
+        divider(remoteCard)
+        linkRow(
+            remoteCard,
+            getString(R.string.set_remote_preview),
+            getString(R.string.set_remote_preview_sub),
+        ) {
+            val message = try {
+                RemoteRequestBuilder.preview(graph.remoteConfig(), graph.selectedLanguage)
+            } catch (e: Exception) {
+                e.message ?: "could not build preview"
+            }
+            AlertDialog.Builder(this)
+                .setTitle(getString(R.string.set_remote_preview_title))
+                .setMessage(message)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+        }
 
         // ------------------------------------------------ appearance
         section(getString(R.string.sec_appearance))
@@ -407,6 +513,51 @@ class SettingsActivity : AppCompatActivity() {
         radioGroups += group
     }
 
+    /** Labelled single-line text field (API key / model / endpoint). */
+    private fun inputRow(
+        parent: LinearLayout,
+        label: String,
+        hintText: String,
+        password: Boolean,
+        initial: String,
+        onText: (String) -> Unit,
+    ): EditText {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(10), 0, dp(10))
+        }
+        col.addView(TextView(this).apply {
+            text = label
+            textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(onSurface())
+        })
+        val edit = EditText(this).apply {
+            hint = hintText
+            textSize = 15f
+            isSingleLine = true
+            setText(initial)
+            setSelection(initial.length)
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
+                if (password) {
+                    InputType.TYPE_TEXT_VARIATION_PASSWORD
+                } else {
+                    InputType.TYPE_TEXT_VARIATION_URI
+                }
+        }
+        edit.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(e: Editable?) {
+                onText(e?.toString()?.trim().orEmpty())
+            }
+        })
+        col.addView(edit)
+        parent.addView(col)
+        return edit
+    }
+
     private fun refreshRadios() {
         val graph = appGraph()
         for (group in radioGroups) {
@@ -415,7 +566,9 @@ class SettingsActivity : AppCompatActivity() {
             // Simplest correct approach: recompute from known mappings by
             // checking the first row's value domain.
             val values = group.rows.map { it.third }
+            val remoteProviderIds = RemoteProviders.presets.map { it.id }.toSet()
             val current = when {
+                values.all { it in remoteProviderIds } -> graph.remoteProviderId
                 values.all { it == "telegram" || it == "sherpa" } -> graph.lidMode
                 values.all { it in listOf("low", "normal", "high") } -> graph.vadSensitivity
                 values.all { it in listOf("system", "light", "dark") } -> graph.themeMode

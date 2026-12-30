@@ -37,6 +37,7 @@ object DefaultCatalog {
     const val SECTION_DOLPHIN = "Sherpa-ONNX · Dolphin"
     const val SECTION_ZIPFORMER = "Sherpa-ONNX · Zipformer"
     const val SECTION_NEMO = "Sherpa-ONNX · NeMo / Parakeet"
+    const val SECTION_GIGAAM = "Sherpa-ONNX · GigaAM (Sber)"
     const val SECTION_STREAMING = "Sherpa-ONNX · Streaming (live)"
     const val SECTION_CANARY_COHERE = "Sherpa-ONNX · Canary & Cohere"
 
@@ -926,7 +927,7 @@ object DefaultCatalog {
         ),
         sherpaPack(
             id = "sherpa-gigaam-v3-ru",
-            section = SECTION_NEMO,
+            section = SECTION_GIGAAM,
             family = "transducer",
             displayName = "GigaAM v3 (Sherpa-ONNX, Russian)",
             languages = listOf("ru"),
@@ -943,7 +944,7 @@ object DefaultCatalog {
 
         sherpaPack(
             id = "sherpa-gigaam-v4-ru-en",
-            section = SECTION_NEMO,
+            section = SECTION_GIGAAM,
             family = "transducer",
             displayName = "GigaAM v4 punct (Sherpa-ONNX, Russian/English)",
             languages = listOf("ru", "en"),
