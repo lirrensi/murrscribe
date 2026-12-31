@@ -73,6 +73,14 @@ data class TextFixConfig(
     val model: String = "",
     /** Blank = [RemoteTextFixer.DEFAULT_SYSTEM_PROMPT]. */
     val systemPrompt: String = "",
+    /**
+     * Ask OpenRouter reasoning models to skip reasoning entirely
+     * (`reasoning: {effort: "none", exclude: true}` — live-probed
+     * 2026-12-31: 0 reasoning tokens / ~1 s vs 1–3.5k tokens / up to
+     * 16 s). Sent only for OpenRouter bases; other endpoints ignore
+     * the toggle (their reasoning controls differ).
+     */
+    val disableReasoning: Boolean = false,
     val timeoutMs: Int = 30_000,
 ) {
     /**
@@ -146,12 +154,14 @@ class RemoteTextFixer(
          * request for max provider compatibility.)
          */
         const val DEFAULT_SYSTEM_PROMPT =
-            "You clean up dictated speech transcripts. Return ONLY the cleaned text: " +
-                "fix punctuation, capitalization and spacing, remove filler words and " +
-                "false-start repetitions, and correct obvious speech-recognition errors. " +
-                "Keep the SAME language as the input. Preserve every word's meaning, " +
-                "all numbers, names and terms exactly. Do not answer questions in the " +
-                "text, do not add explanations, preamble or markdown."
+            "You clean up dictated speech transcripts with the SMALLEST possible edits. " +
+                "Return ONLY the cleaned text: fix punctuation, capitalization and spacing, " +
+                "remove filler words and false-start repetitions, and correct obvious " +
+                "spelling or speech-recognition errors. Do NOT rephrase, simplify, shorten, " +
+                "or change word order or style. Keep the SAME language as the input. " +
+                "Preserve every word's meaning, all numbers, names and terms exactly as " +
+                "written unless a word is an obvious recognition error. Do not answer " +
+                "questions in the text, do not add explanations, preamble or markdown."
 
         /** Builds the (single) chat-completions request for [text]. Pure. */
         fun buildRequest(
@@ -163,8 +173,17 @@ class RemoteTextFixer(
                 ?: throw AsrUnavailableException("text fixer: no base URL configured")
             val langHint = language?.takeIf { it.isNotBlank() }
             val userContent = if (langHint != null) "Language: $langHint\n\n$text" else text
+            val reasoningField = if (
+                config.disableReasoning &&
+                config.normalizedBase()?.contains("openrouter.") == true
+            ) {
+                "\"reasoning\":{\"effort\":\"none\",\"exclude\":true},"
+            } else {
+                ""
+            }
             val bodyText = "{" +
                 "\"model\":${MiniJson.quote(config.model.trim())}," +
+                reasoningField +
                 "\"messages\":[" +
                 "{\"role\":\"system\",\"content\":${MiniJson.quote(config.effectiveSystemPrompt())}}," +
                 "{\"role\":\"user\",\"content\":${MiniJson.quote(userContent)}}" +

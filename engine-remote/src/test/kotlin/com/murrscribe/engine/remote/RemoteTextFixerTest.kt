@@ -99,6 +99,28 @@ class RemoteTextFixerTest {
         assertTrue("no key leak possible", req.body.toString(Charsets.UTF_8).contains("hi there"))
     }
 
+    @Test
+    fun disableReasoningOnlySentToOpenRouter() {
+        val orBody = RemoteTextFixer.buildRequest(
+            cfg().copy(disableReasoning = true),
+            "hello there friend",
+            "en",
+        ).body.toString(Charsets.UTF_8)
+        assertTrue(orBody.contains("\"reasoning\":{\"effort\":\"none\",\"exclude\":true}"))
+
+        val localBody = RemoteTextFixer.buildRequest(
+            cfg(base = "http://192.168.1.10:11434/v1").copy(disableReasoning = true),
+            "hello there friend",
+            "en",
+        ).body.toString(Charsets.UTF_8)
+        assertFalse("non-OpenRouter bases never see the field", localBody.contains("reasoning"))
+
+        val defaultBody = RemoteTextFixer.buildRequest(cfg(), "hello there friend", "en")
+            .body.toString(Charsets.UTF_8)
+        assertFalse(defaultBody.contains("\"reasoning\""))
+        assertTrue(defaultBody.contains("SMALLEST possible edits"))
+    }
+
     // --- response parsing / sanitising / guardrails ----------------------------
 
     @Test

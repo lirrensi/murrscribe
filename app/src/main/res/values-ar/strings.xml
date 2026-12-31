@@ -139,6 +139,8 @@
     <string name="set_fix_not_ready">عيّن عنوان الأساس والنموذج أولًا — الملء السريع أعلاه يستطيع توفير الأساس.</string>
     <string name="set_fix_working">جارٍ العمل…</string>
     <string name="set_fix_prompt">تعليمات التصحيح (البرومبت)</string>
+    <string name="set_fix_noreason">تعطيل استدلال النموذج</string>
+    <string name="set_fix_noreason_sub">لنماذج OpenRouter ذات الاستدلال: effort none وإخفاء الاستدلال — تصحيح سريع (~1ث بدلًا من حتى 16ث). لا تأثير على النماذج غير ذات الاستدلال أو نقاط النهاية الأخرى.</string>
     <string name="sec_appearance">المظهر</string>
     <string name="theme_system">النظام</string>
     <string name="theme_system_sub">يتبع وضع النهار/الليل في Android.</string>

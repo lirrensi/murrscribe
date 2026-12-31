@@ -312,6 +312,15 @@ class SettingsActivity : AppCompatActivity() {
             setFixFieldsEnabled(on)
         }
         divider(fixCard)
+        switchRow(
+            fixCard,
+            getString(R.string.set_fix_noreason),
+            getString(R.string.set_fix_noreason_sub),
+            graph.textFixDisableReasoning,
+        ) { on ->
+            graph.textFixDisableReasoning = on
+        }
+        divider(fixCard)
         linkRow(
             fixCard,
             getString(R.string.set_fix_quickfill),

@@ -139,6 +139,8 @@
     <string name="set_fix_not_ready">请先设置基础 URL 和模型——上方快速填充可填入基础 URL。</string>
     <string name="set_fix_working">处理中…</string>
     <string name="set_fix_prompt">修正说明（提示词）</string>
+    <string name="set_fix_noreason">禁用模型推理</string>
+    <string name="set_fix_noreason_sub">OpenRouter 推理模型：effort none 并隐藏推理——修正快速（约 1 秒而非最长 16 秒）。对非推理模型与其他端点无影响。</string>
     <string name="sec_appearance">外观</string>
     <string name="theme_system">跟随系统</string>
     <string name="theme_system_sub">跟随 Android 日夜模式。</string>

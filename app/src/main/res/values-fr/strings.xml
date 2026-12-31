@@ -139,6 +139,8 @@
     <string name="set_fix_not_ready">Définissez d’abord une URL de base et un modèle — le remplissage rapide ci-dessus peut fournir la base.</string>
     <string name="set_fix_working">Travail en cours…</string>
     <string name="set_fix_prompt">Instructions de correction (prompt)</string>
+    <string name="set_fix_noreason">Désactiver le raisonnement du modèle</string>
+    <string name="set_fix_noreason_sub">Pour les modèles de raisonnement OpenRouter : effort none et raisonnement masqué — correction rapide (~1s au lieu de jusqu’à 16s). Aucun effet sur les modèles non-raisonnants ni les autres endpoints.</string>
     <string name="sec_appearance">APPARENCE</string>
     <string name="theme_system">Système</string>
     <string name="theme_system_sub">Suit le jour/nuit d’Android.</string>

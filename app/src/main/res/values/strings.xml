@@ -137,6 +137,8 @@
     <string name="set_fix_key_sub">Stored only on this phone. Leave blank for a local/LAN server that needs no key.</string>
     <string name="set_fix_model">Model ID</string>
     <string name="set_fix_model_sub">Type any model ID, or fetch the provider list below and pick one.</string>
+    <string name="set_fix_noreason">Disable model reasoning</string>
+    <string name="set_fix_noreason_sub">For OpenRouter reasoning models: effort none, reasoning hidden — fixing stays fast (~1s instead of up to 16s). No effect on non-reasoning models or other endpoints.</string>
     <string name="set_fix_prompt">Fixing instructions (prompt)</string>
     <string name="set_fix_fetch">Fetch model list</string>
     <string name="set_fix_fetch_sub">Asks the base URL for its models and lets you pick one. Custom IDs typed above always work too.</string>

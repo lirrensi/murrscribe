@@ -27,6 +27,7 @@ One unified OpenAI-compatible endpoint, three fields:
 | **API key** | Bearer key, stored only in this app's on-device prefs. Blank = no auth header (local/LAN servers). |
 | **Model ID** | Any model id the endpoint offers. Type it, or use **Fetch model list**. |
 | **Fixing instructions (prompt)** | Multi-line editor. Blank = the built-in default prompt (shown greyed in the field). Typed text replaces it wholesale as the system prompt. |
+| **Disable model reasoning** (default on) | OpenRouter only: sends `reasoning: {effort: "none", exclude: true}`. Live-probed 2026-12-31 on `nvidia/nemotron-3.5-lightning`: **0 reasoning tokens, ~1 s, ~$0.00001** per sentence vs 956–3,566 reasoning tokens, 2–16 s, ~$0.0002–0.0004 with reasoning on (`effort: "low"` and `reasoning.max_tokens` caps were measured and *ignored* by that provider/model — only `none` worked). Trade-off: no-think outputs are lazier (occasionally drop a filler-adjacent word). Non-OpenRouter endpoints never see the field. |
 
 Plus three one-tap helpers:
 
@@ -61,7 +62,11 @@ otherwise the pre-fix wording is used:
 
 Pipeline order in `AppGraph.coordinatorFor`:
 Kotlin cleanup rules (if enabled) → AI fixer (if enabled +
-configured) → insertion sinks.
+configured) → insertion sinks. The fixer stage is wrapped in a
+logging decorator (`MurrGraph`: `textfix ok/failed … inLen/outLen/
+changed/ms`, never text content) so its behaviour is diagnosable
+from logcat — added 2026-12-31 after the owner asked "is it even
+working?" and the silent composite fallback made that unanswerable.
 
 ## Code map
 

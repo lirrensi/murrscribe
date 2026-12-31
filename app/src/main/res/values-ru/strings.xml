@@ -135,6 +135,8 @@
     <string name="set_fix_key_sub">Хранится только на этом телефоне. Оставьте пустым для локального/LAN-сервера без ключа.</string>
     <string name="set_fix_model">ID модели</string>
     <string name="set_fix_model_sub">Введите любой ID модели или загрузите список ниже и выберите.</string>
+    <string name="set_fix_noreason">Отключать рассуждения модели</string>
+    <string name="set_fix_noreason_sub">Для рассуждающих моделей OpenRouter: effort none, рассуждения скрыты — исправление быстрое (~1с вместо до 16с). На обычных моделях и других эндпоинтах эффекта нет.</string>
     <string name="set_fix_prompt">Инструкции исправления (промпт)</string>
     <string name="set_fix_fetch">Загрузить список моделей</string>
     <string name="set_fix_fetch_sub">Запрашивает у базового URL его модели и даёт выбрать одну. Свои ID, введённые выше, работают в любом случае.</string>

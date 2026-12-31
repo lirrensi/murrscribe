@@ -95,3 +95,74 @@ device/source** for this app. Never attribute "no speech" failures to
 the user speaking too quietly without cross-checking level-independent
 evidence (long-utterance success at the same volume, app history).
 Sensitivity is a capture-chain/engine property to fix in code.
+
+---
+
+## Case 002 — "Nice one, Kiji" dictated as "kitchen/kitty"; fixer called useless
+
+- **Date:** 2026-12-31
+- **Device:** Pixel 7a (`lynx`), arm64-v8a
+- **Status:** **Explained; mitigations shipped** (see below). Proper-name
+  recovery remains a known limitation.
+- **Severity:** medium — trust in the new AI text-fixing stage.
+
+### Symptom
+
+Owner dictated (owner's reconstruction) "Nice one, Kiji" — Kiji being
+a name the float mic should have reproduced. What landed was a
+kitchen/kitty-like word instead. Owner's verdict on the fixer after
+two dictations: first "completely wrong", second right but paraphrased
+into something "stupid". "Is it even working? Kind of useless."
+
+### Evidence (on-device logs, Telegram floating-door dictations)
+
+| Time | Audio | Coordinator time | Landed length |
+|---|---|---|---|
+| 18:38:57 | tap (58 ms press) | ~1.5 s | 28 chars |
+| 18:40:50 | 2.8 s | 4.2 s | 18 chars |
+| 18:41:04 | 2.4 s | 5.8 s | 31 chars |
+
+- `tinyasr pack=tinyasr-en-ru-uk langs=en,ru selected=[en, ru]`,
+  detector `lang=en` both logged dictations; inserts verified landed.
+- On-phone fixer config at the time: enabled, OpenRouter base,
+  model `nvidia/nemotron-3.5-lightning` (owner-picked from Fetch
+  model list; the build had injected `openai/gpt-4o-mini`).
+- Key daily usage rose ~$0.0008 above all PC-side testing — consistent
+  with the two phone dictations having made paid fixer calls.
+
+### Root cause (two separate things)
+
+1. **Case 002a — proper name destroyed by ASR, polished faithfully.**
+   "Kiji" was never in the transcript the fixer received: tinyasr
+   heard a kitchen/kitty-like word, cleanup kept it, and the fixer
+   (correctly, per its minimal-edit contract) only polished
+   punctuation/casing around the wrong word. No post-processor can
+   resurrect a name the recogniser never captured — that needs the
+   personal dictionary (spoken→written, exists in `:text-rules` but
+   has no settings UI yet) or a better ASR pass, not a smarter fixer.
+2. **Case 002b — reasoning model paraphrases and stalls.**
+   `nvidia/nemotron-3.5-lightning` is a reasoning model: live probes
+   (2026-12-31, same prompt) showed 956–3,566 reasoning tokens and
+   2–16 s latency per short sentence, with rewording/simplification
+   ("right but stupid"). `effort: "low"` and `reasoning.max_tokens`
+   caps were measured and ignored by that provider/model;
+   `effort: "none"` gave 0 reasoning tokens, ~1 s, ~$0.00001 — at the
+   cost of slightly lazier minimal edits.
+
+### Fixes applied (2026-12-31, follow-up build)
+
+- New **Disable model reasoning** setting (default on, OpenRouter
+  bases only): sends `reasoning: {effort: "none", exclude: true}`.
+- Default fixer prompt tightened to smallest-possible-edits
+  ("Do NOT rephrase, simplify, shorten, or change word order").
+- Fixer stage wrapped in a logging decorator (`MurrGraph`:
+  `textfix ok/failed`, lengths, `changed=`, ms — never text) so the
+  stage's behaviour is diagnosable from logcat instead of silent.
+
+### Open follow-ups
+
+- Personal-dictionary settings UI (spoken→written entries applied by
+  the Kotlin rules *before* the fixer) — the correct tool for
+  Kiji-style names the owner dictates often.
+- Owner to re-test the two dictation shapes with reasoning disabled;
+  attach `MurrGraph` textfix lines if either still misbehaves.

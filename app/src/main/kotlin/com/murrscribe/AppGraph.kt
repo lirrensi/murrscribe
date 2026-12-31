@@ -288,11 +288,21 @@ class AppGraph(private val context: Context) {
         get() = settingsPrefs.getString("fix_prompt", "") ?: ""
         set(value) = settingsPrefs.edit().putString("fix_prompt", value).apply().let { }
 
+    /**
+     * Default ON: text fixing never needs chain-of-thought — on
+     * OpenRouter reasoning models this is the difference between
+     * ~1 s and up to ~16 s per dictation (live-probed 2026-12-31).
+     */
+    var textFixDisableReasoning: Boolean
+        get() = settingsPrefs.getBoolean("fix_disable_reasoning", true)
+        set(value) = settingsPrefs.edit().putBoolean("fix_disable_reasoning", value).apply().let { }
+
     fun textFixConfig(): TextFixConfig = TextFixConfig(
         baseUrl = textFixBaseUrl,
         apiKey = textFixApiKey,
         model = textFixModel,
         systemPrompt = textFixPrompt,
+        disableReasoning = textFixDisableReasoning,
     )
 
     /** True when an enabled fixer can actually be attempted right now. */
@@ -356,7 +366,39 @@ class AppGraph(private val context: Context) {
     fun coordinatorFor(engine: AsrEngine): DictationCoordinator {
         val stages = mutableListOf<TextPostProcessor>()
         if (cleanupEnabled) stages += KotlinTextPostProcessor()
-        if (textFixReady()) stages += RemoteTextFixer(textFixConfig())
+        if (textFixReady()) {
+            // Logging decorator: the fixer stage otherwise fails
+            // silently into the composite fallback (2026-12-31 owner
+            // report: "is it even working?" was unanswerable from
+            // logs). Lengths/timing/outcome only — never text.
+            val fixer = RemoteTextFixer(textFixConfig())
+            stages += object : TextPostProcessor {
+                override val id: String = fixer.id
+                override suspend fun process(
+                    transcript: Transcript,
+                    language: String?,
+                ): Transcript {
+                    val started = System.nanoTime()
+                    try {
+                        val out = fixer.process(transcript, language)
+                        val ms = (System.nanoTime() - started) / 1_000_000
+                        Log.d(
+                            TAG,
+                            "textfix ok lang=$language model=$textFixModel " +
+                                "inLen=${transcript.text.length} outLen=${out.text.length} " +
+                                "changed=${out.text != transcript.text} ms=$ms",
+                        )
+                        return out
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        val ms = (System.nanoTime() - started) / 1_000_000
+                        Log.w(TAG, "textfix failed (${e.message}) ms=$ms")
+                        throw e
+                    }
+                }
+            }
+        }
         val postProcessor: TextPostProcessor? = when (stages.size) {
             0 -> null
             1 -> stages.single()

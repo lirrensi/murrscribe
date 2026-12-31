@@ -139,6 +139,8 @@
     <string name="set_fix_not_ready">Primero define una URL base y un modelo: el relleno rápido de arriba puede dar la base.</string>
     <string name="set_fix_working">Trabajando…</string>
     <string name="set_fix_prompt">Instrucciones de corrección (prompt)</string>
+    <string name="set_fix_noreason">Desactivar el razonamiento del modelo</string>
+    <string name="set_fix_noreason_sub">Para modelos de razonamiento de OpenRouter: esfuerzo none y razonamiento oculto — corrección rápida (~1s en vez de hasta 16s). Sin efecto en modelos sin razonamiento ni otros endpoints.</string>
     <string name="sec_appearance">APARIENCIA</string>
     <string name="theme_system">Sistema</string>
     <string name="theme_system_sub">Sigue el día/noche de Android.</string>

@@ -23,8 +23,8 @@ android {
         minSdk = 28
         targetSdk = 35
         // Forward-only vs the Java prototype (versionCode 21) it replaces.
-        versionCode = 26
-        versionName = "0.1.4"
+        versionCode = 27
+        versionName = "0.1.5"
         ndk { abiFilters += "arm64-v8a" }
     }
 
