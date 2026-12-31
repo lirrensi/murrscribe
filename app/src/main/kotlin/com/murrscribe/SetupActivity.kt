@@ -5,12 +5,12 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
@@ -203,23 +203,61 @@ class SetupActivity : AppCompatActivity() {
         languages = graph.allCatalogLanguages()
             .filter { !it.equals("auto", ignoreCase = true) }
             .ifEmpty { listOf("en") }
-        val adapter = ArrayAdapter(
-            this,
-            R.layout.dropdown_item,
-            languages.map { languageLabel(it) },
-        )
-        languageField.setAdapter(adapter)
-        val selectedIndex = languages.indexOfFirst {
-            it.equals(graph.selectedLanguage, ignoreCase = true)
-        }.coerceAtLeast(0)
-        languageField.setText(languageLabel(languages[selectedIndex]), false)
-        languageField.setOnClickListener { languageField.showDropDown() }
-        languageField.setOnItemClickListener { _, _, position, _ ->
-            graph.selectedLanguage = languages[position]
-            statusLine.text =
-                getString(R.string.setup_status_language, languageLabel(languages[position]))
-            refreshAll()
+        updateLanguageField()
+        languageField.setOnClickListener { showLanguageDialog() }
+    }
+
+    /** Checked languages as "English (en), Russian (ru)", or the Auto label. */
+    private fun selectedLanguagesLabel(): String {
+        val graph = appGraph()
+        if (graph.autoLanguageSelection) return getString(R.string.languages_auto_label)
+        return graph.selectedLanguages.joinToString(", ") { languageLabel(it) }
+    }
+
+    private fun updateLanguageField() {
+        languageField.setText(selectedLanguagesLabel(), false)
+    }
+
+    /** Multi-select dialog: check every language you speak (at least one), or Auto. */
+    private fun showLanguageDialog() {
+        val graph = appGraph()
+        val checked = BooleanArray(languages.size) { i ->
+            graph.autoLanguageSelection ||
+                graph.selectedLanguages.any { it.equals(languages[i], ignoreCase = true) }
         }
+        val labels = languages.map { languageLabel(it) }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.languages_pick_title)
+            .setMultiChoiceItems(labels, checked) { dialog, which, isChecked ->
+                if (!isChecked && checked.count { it } == 1) {
+                    checked[which] = true
+                    (dialog as? AlertDialog)?.listView?.setItemChecked(which, true)
+                    Toast.makeText(
+                        this, R.string.set_languages_at_least_one, Toast.LENGTH_SHORT,
+                    ).show()
+                } else {
+                    checked[which] = isChecked
+                }
+            }
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val chosen = languages.filterIndexed { i, _ -> checked[i] }
+                if (chosen.isNotEmpty()) {
+                    graph.selectedLanguages = chosen
+                    updateLanguageField()
+                    statusLine.text =
+                        getString(R.string.setup_status_language, selectedLanguagesLabel())
+                    refreshAll()
+                }
+            }
+            .setNeutralButton(R.string.languages_pick_auto) { _, _ ->
+                graph.selectedLanguages = emptyList()
+                updateLanguageField()
+                statusLine.text =
+                    getString(R.string.setup_status_language, selectedLanguagesLabel())
+                refreshAll()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     /** "English (en)" — display name in English, never the ROOT-locale code. */
@@ -373,13 +411,8 @@ class SetupActivity : AppCompatActivity() {
             use.setOnClickListener {
                 val graph = appGraph()
                 graph.selectedPackId = descriptor.id
-                if (!descriptor.languages.any {
-                        it.equals(graph.selectedLanguage, ignoreCase = true)
-                    }
-                ) {
-                    graph.selectedLanguage = preferredLanguage(descriptor)
-                    languageField.setText(languageLabel(graph.selectedLanguage), false)
-                }
+                graph.ensureSelectedCoveredBy(descriptor.languages)
+                updateLanguageField()
                 refreshAll()
                 statusLine.text = getString(R.string.setup_status_selected, descriptor.displayName)
             }
@@ -392,15 +425,6 @@ class SetupActivity : AppCompatActivity() {
                 statusLine.text = getString(R.string.setup_status_deleted, descriptor.displayName)
             }
         }
-    }
-
-    private fun preferredLanguage(descriptor: ModelDescriptor): String {
-        val graph = appGraph()
-        if (descriptor.languages.any { it.equals(graph.selectedLanguage, true) }) {
-            return graph.selectedLanguage
-        }
-        if (descriptor.languages.any { it.equals("en", true) }) return "en"
-        return descriptor.languages.firstOrNull { !it.equals("auto", true) } ?: "en"
     }
 
     private fun startDownload(row: RowViews) {
@@ -426,8 +450,8 @@ class SetupActivity : AppCompatActivity() {
                 }
                 val graph = appGraph()
                 graph.selectedPackId = descriptor.id
-                graph.selectedLanguage = preferredLanguage(descriptor)
-                languageField.setText(languageLabel(graph.selectedLanguage), false)
+                graph.ensureSelectedCoveredBy(descriptor.languages)
+                updateLanguageField()
                 statusLine.text = getString(R.string.setup_status_installed_selected, descriptor.displayName)
                 Toast.makeText(this@SetupActivity, R.string.setup_toast_installed, Toast.LENGTH_SHORT).show()
             } catch (e: CancellationException) {
@@ -455,8 +479,9 @@ class SetupActivity : AppCompatActivity() {
             ContextCompat.getColor(this, R.color.murrscribe_surface_container)
         val outline = ContextCompat.getColor(this, R.color.murrscribe_outline)
         val density = resources.displayMetrics.density
-        val selectedBase = graph.selectedLanguage.substringBefore("-")
-            .substringBefore("_").lowercase(Locale.ROOT)
+        val selectedBases = graph.selectedLanguages.map {
+            it.substringBefore("-").substringBefore("_").lowercase(Locale.ROOT)
+        }.toSet()
         var installedCount = 0
 
         for (row in rows) {
@@ -464,9 +489,11 @@ class SetupActivity : AppCompatActivity() {
             val installed = graph.isPackInstalled(d)
             val selected = graph.selectedPackId == d.id
             if (installed) installedCount++
-            val coversLanguage = d.languages.any {
+            // Auto: every pack may use all of its own languages, so every
+            // pack "covers" the selection.
+            val coversLanguage = graph.autoLanguageSelection || d.languages.any {
                 it.substringBefore("-").substringBefore("_")
-                    .equals(selectedBase, ignoreCase = true)
+                    .lowercase(Locale.ROOT) in selectedBases
             }
 
             // Badge: selection must read at a glance.

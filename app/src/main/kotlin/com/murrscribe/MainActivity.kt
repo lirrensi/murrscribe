@@ -195,7 +195,11 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.modelSummary).text = selected.displayName
         findViewById<TextView>(R.id.modelSub).text = getString(
             if (graph.isPackInstalled(selected)) R.string.main_model_sub_installed else R.string.main_model_sub_not,
-            languageLabel(graph.selectedLanguage),
+            if (graph.autoLanguageSelection) {
+                getString(R.string.languages_auto_label)
+            } else {
+                graph.selectedLanguages.joinToString(", ") { languageLabel(it) }
+            },
         )
 
         val tiny = getString(if (graph.tinyModelsPresent()) R.string.main_diag_present else R.string.main_diag_missing)

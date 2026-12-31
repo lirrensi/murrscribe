@@ -40,7 +40,7 @@
     <string name="setup_title">Настройка моделей</string>
     <string name="setup_intro">Выберите язык речи, затем скачайте пакет, который его поддерживает. Пакеты проверяются (размер + SHA-256) и хранятся вне приложения — диктовка остаётся полностью офлайн.</string>
     <string name="setup_your_language">Ваш язык речи</string>
-    <string name="setup_language_hint">Пакеты с этим языком отмечены «Подходит для вашего языка».</string>
+    <string name="setup_language_hint">Пакеты с любым из этих языков отмечены «Подходит для вашего языка».</string>
     <string name="setup_cancel_download">Отменить загрузку</string>
     <string name="setup_available">Доступные пакеты</string>
     <string name="setup_update_index">Обновить индекс</string>
@@ -49,7 +49,7 @@
     <string name="setup_status_index_updated">Индекс моделей обновлён из Git — доступно пакетов: %1$d.</string>
     <string name="setup_status_index_current">Индекс моделей уже актуален (пакетов: %1$d).</string>
     <string name="setup_status_index_failed">Не удалось обновить индекс моделей (%1$s). Используется встроенный/кешированный индекс.</string>
-    <string name="setup_status_language">Язык речи: %1$s. Подходящие пакеты отмечены ниже.</string>
+    <string name="setup_status_language">Языки речи: %1$s. Пакеты, покрывающие хотя бы один из них, отмечены ниже.</string>
     <string name="setup_status_selected">Выбрано для диктовки: %1$s.</string>
     <string name="setup_status_deleted">Удалено: %1$s.</string>
     <string name="setup_status_downloading_pack">Загрузка %1$s…</string>
@@ -80,11 +80,19 @@
 
     <string name="settings_title">Настройки</string>
     <string name="settings_intro">Всё применяется сразу и остаётся на этом телефоне. Пакеты моделей и индекс из Git находятся в настройке моделей.</string>
+    <string name="sec_languages">ЯЗЫКИ РЕЧИ</string>
+    <string name="set_languages_hint">Диктовка использует только отмеченные языки. Снимите отметку — язык никогда не будет определяться автоматически: например, без украинского русская речь не может быть ошибочно распознана как украинская. Первый отмеченный язык — основной (используется, когда модель поддерживает только один язык за раз).</string>
+    <string name="set_languages_at_least_one">Нужен хотя бы один выбранный язык</string>
+    <string name="languages_pick_title">Языки речи</string>
+    <string name="set_languages_auto">Авто — все языки установленных пакетов</string>
+    <string name="set_languages_auto_sub">Каждый пакет может использовать все свои языки, включая установленные позже. Снимите отметку, чтобы ограничить вручную.</string>
+    <string name="languages_pick_auto">Авто</string>
+    <string name="languages_auto_label">Авто — все языки пакета</string>
     <string name="sec_detection">ОПРЕДЕЛЕНИЕ ЯЗЫКА</string>
     <string name="set_detect">Определять язык речи</string>
-    <string name="set_detect_sub">Выкл = всегда использовать выбранный вами язык (пикер клавиатуры / настройка моделей).</string>
+    <string name="set_detect_sub">Выкл = всегда использовать основной язык. Telegram tinyasr всё равно переключается между отмеченными языками; этот переключатель управляет Sherpa LID для пакетов Sherpa.</string>
     <string name="set_det_telegram">Автопереключение Telegram (по умолчанию)</string>
-    <string name="set_det_telegram_sub">Telegram tinyasr пробует каждый язык пакета и выбирает самый уверенный.</string>
+    <string name="set_det_telegram_sub">Telegram tinyasr автоматически переключается между отмеченными языками, которые есть в пакете, и сохраняет самый уверенный вариант. Неотмеченные языки не предлагаются.</string>
     <string name="set_det_sherpa">Sherpa Whisper LID</string>
     <string name="set_det_sherpa_sub">Sherpa-ONNX сначала определяет язык с помощью установленного многоязычного пакета Whisper (рекомендуется tiny).</string>
     <string name="set_det_hint">Определение выбирает язык для каждой диктовки; выбранный вами язык остаётся запасным. Для отдельной модели Telegram TinyLID нужна более новая нативная библиотека — в этой сборке её нет.</string>

@@ -12,6 +12,7 @@ import com.murrscribe.core.DefaultCatalog
 import com.murrscribe.core.LoadRequest
 import com.murrscribe.core.ModelDescriptor
 import com.murrscribe.core.DictationCoordinator
+import com.murrscribe.core.LanguageSelection
 import com.murrscribe.core.Transcript
 import com.murrscribe.engine.fake.FakeAsrEngine
 import com.murrscribe.engine.remote.RemoteAsrConfig
@@ -89,15 +90,62 @@ class AppGraph(private val context: Context) {
         }
 
     /**
-     * The language dictation uses, as picked by the IME bar's language
-     * picker (or the Setup spinner — same preference). The old 1/2 preset
-     * slots were retired in favour of that single picker (owner call).
+     * Languages dictation may use, in priority order (first = primary),
+     * picked in Settings / the IME bar / Model setup. A SET (0.1.3+): the
+     * user checks e.g. English+Russian and Ukrainian is simply never
+     * offered to any engine, so it cannot win multi-pass auto-switch.
+     * Stored comma-joined. An explicitly empty stored value is Auto:
+     * no restriction, so every pack may use all of its own languages —
+     * including packs installed later. Key absent -> migrates the legacy
+     * single `selected_language` pref, else English.
      */
-    var selectedLanguage: String
-        get() = prefs.getString("selected_language", null) ?: "en"
-        set(value) {
-            prefs.edit().putString("selected_language", value.lowercase()).apply()
+    var selectedLanguages: List<String>
+        get() {
+            if (prefs.contains("selected_languages")) {
+                return LanguageSelection.parse(prefs.getString("selected_languages", null))
+            }
+            return LanguageSelection.parse(prefs.getString("selected_language", null))
+                .ifEmpty { listOf("en") }
         }
+        set(value) {
+            val editor = prefs.edit()
+                .putString("selected_languages", LanguageSelection.serialize(value))
+            if (LanguageSelection.primary(value, fallback = "").isNotEmpty()) {
+                editor.putString("selected_language", LanguageSelection.primary(value))
+            } else {
+                editor.remove("selected_language")
+            }
+            editor.apply()
+        }
+
+    /** True in Auto mode (empty selection): no language restriction. */
+    val autoLanguageSelection: Boolean
+        get() = selectedLanguages.isEmpty()
+
+    /** Primary (first checked) language — legacy single-value view of the set. */
+    var selectedLanguage: String
+        get() = LanguageSelection.primary(selectedLanguages)
+        set(value) {
+            selectedLanguages = listOf(value)
+        }
+
+    /** True when [code] is among the checked languages. */
+    fun isLanguageAllowed(code: String?): Boolean =
+        LanguageSelection.isAllowed(code, selectedLanguages)
+
+    /**
+     * Guarantees the selection covers a pack being activated: when none of
+     * the checked languages fits, the pack's first language is prepended
+     * (becomes primary) without dropping the user's other picks.
+     */
+    fun ensureSelectedCoveredBy(packLanguages: List<String>) {
+        val selected = selectedLanguages
+        if (selected.isEmpty()) return // Auto covers every pack as-is.
+        if (LanguageSelection.intersect(selected, packLanguages).isNotEmpty()) return
+        val preferred = packLanguages.mapNotNull { LanguageSelection.base(it) }
+            .firstOrNull() ?: "en"
+        selectedLanguages = listOf(preferred) + selected
+    }
 
     // --- Settings (SettingsActivity; donor inventories in docs/SETTINGS_INVENTORY.md) ---
     private val settingsPrefs: SharedPreferences =
@@ -275,22 +323,17 @@ class AppGraph(private val context: Context) {
         return false
     }
 
-    private fun languageFor(pack: ModelDescriptor, hint: String?): String {
-        fun inPack(code: String?): Boolean {
-            if (code.isNullOrBlank() || code.equals("auto", ignoreCase = true)) return false
-            val base = code.substringBefore("-").substringBefore("_").lowercase()
-            return pack.languages.any {
-                it.equals(base, ignoreCase = true) || it.equals("auto", ignoreCase = true)
-            }
-        }
-        return when {
-            inPack(hint) -> hint!!
-            inPack(selectedLanguage) -> selectedLanguage
-            pack.languages.firstOrNull { !it.equals("auto", true) } != null ->
-                pack.languages.first { !it.equals("auto", true) }
-            else -> "en"
-        }
-    }
+    private fun languageFor(pack: ModelDescriptor, hint: String?): String =
+        LanguageSelection.resolveSingle(hint, selectedLanguages, pack.languages)
+
+    /**
+     * Pack languages intersected with the checked set (pack list as
+     * fallback when disjoint) — the "languages" the Sherpa engine is told
+     * the model has, so unchecked languages report as unsupported.
+     */
+    private fun allowedPackLanguages(pack: ModelDescriptor): List<String> =
+        LanguageSelection.intersect(selectedLanguages, pack.languages)
+            .takeIf { it.isNotEmpty() } ?: pack.languages
 
     /**
      * The one engine-selection helper both doors share. Order: selected
@@ -325,7 +368,17 @@ class AppGraph(private val context: Context) {
         } else {
             null
         }
-        val hint: String? = lidLang ?: language
+        // The checked-language set is a whitelist: a detected/requested
+        // language outside it (e.g. SLID says "uk" for an en+ru user) is
+        // dropped here, so no engine below can ever be steered into it.
+        val rawHint: String? = lidLang ?: language
+        val hint: String? = rawHint?.takeIf { code ->
+            val allowed = isLanguageAllowed(code)
+            if (!allowed) {
+                Log.d(TAG, "language $code not in selected $selectedLanguages; ignoring")
+            }
+            allowed
+        }
 
         var lastError: Exception? = null
         var lastBlank: Pair<Transcript, String>? = null
@@ -339,7 +392,9 @@ class AppGraph(private val context: Context) {
             val label = "Remote · ${preset?.displayName ?: remoteProviderId}"
             try {
                 val engine = RemoteAsrEngine(remoteConfig())
-                val remoteLang = hint ?: selectedLanguage
+                // Auto: pass no forced language (provider-side detection
+                // where supported) unless a detector hint already won.
+                val remoteLang = hint ?: if (autoLanguageSelection) null else selectedLanguage
                 val result = withContext(Dispatchers.Default) {
                     coordinatorFor(engine).transcribe(samples, remoteLang)
                 }
@@ -357,12 +412,25 @@ class AppGraph(private val context: Context) {
         for (pack in candidates) {
             if (!isPackInstalled(pack)) continue
             val lang = languageFor(pack, hint)
-            val sessionLang = if (lidEnabled && lidMode == "telegram" &&
-                pack.engineId == "tinyasr"
-            ) {
-                pack.languages.joinToString(",")
+            val sessionLang = if (pack.engineId == "tinyasr") {
+                // Multi-pass over exactly the checked languages this pack
+                // covers — never the whole pack list unless Auto. (Pre-0.1.3
+                // this passed e.g. "en,ru,uk" whenever Telegram detection
+                // was on, and Ukrainian kept winning for Russian speech.)
+                // Manual set: one checked = single forced pass, several =
+                // auto-switch among them. Auto (empty set): the pack's
+                // full language list, i.e. detection among all it offers.
+                val allowed = if (autoLanguageSelection) {
+                    pack.languages.mapNotNull { LanguageSelection.base(it) }
+                } else {
+                    LanguageSelection.intersect(selectedLanguages, pack.languages)
+                }
+                allowed.takeIf { it.isNotEmpty() }?.joinToString(",") ?: lang
             } else {
                 lang
+            }
+            if (pack.engineId == "tinyasr") {
+                Log.d(TAG, "tinyasr pack=${pack.id} langs=$sessionLang selected=$selectedLanguages")
             }
             try {
                 val result = withContext(Dispatchers.Default) {
@@ -417,14 +485,16 @@ class AppGraph(private val context: Context) {
             ?: packs.minByOrNull { it.totalSizeBytes }
             ?: return null
         val dir = packDir(pack)
-        val lang = pack.languages.firstOrNull { !it.equals("auto", true) } ?: language ?: "en"
+        val lang = LanguageSelection.resolveSingle(language, selectedLanguages, pack.languages)
         sherpaEngine.load(
             LoadRequest(
                 modelPath = dir.absolutePath,
                 language = lang,
                 packDir = dir.absolutePath,
                 family = pack.family,
-                extras = mapOf("languages" to pack.languages.joinToString(",")),
+                extras = mapOf(
+                    "languages" to allowedPackLanguages(pack).joinToString(","),
+                ),
             ),
         )
         val session = sherpaEngine.newStreamingSession(lang)
@@ -490,7 +560,7 @@ class AppGraph(private val context: Context) {
                     packDir = dir.absolutePath,
                     family = pack.family,
                     extras = mapOf(
-                        "languages" to pack.languages.joinToString(","),
+                        "languages" to allowedPackLanguages(pack).joinToString(","),
                         "task" to if (translate) "translate" else "transcribe",
                     ),
                 ),

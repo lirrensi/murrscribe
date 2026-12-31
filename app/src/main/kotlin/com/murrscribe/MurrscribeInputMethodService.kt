@@ -16,9 +16,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.util.Log
 import android.view.inputmethod.EditorInfo
+import android.widget.CheckBox
 import android.widget.ImageButton
-import android.widget.PopupMenu
+import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
@@ -74,6 +76,10 @@ class MurrscribeInputMethodService : InputMethodService() {
     private lateinit var btnDel: ImageButton
     private lateinit var processingBar: LinearProgressIndicator
     private lateinit var tvStatus: TextView
+    private lateinit var inputRoot: LinearLayout
+
+    /** Open language panel inside the bar (null = closed). */
+    private var languagePanel: View? = null
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreateInputView(): View {
@@ -83,6 +89,7 @@ class MurrscribeInputMethodService : InputMethodService() {
         val themedContext = android.view.ContextThemeWrapper(this, R.style.Theme_Murrscribe)
         val view = layoutInflater.cloneInContext(themedContext)
             .inflate(R.layout.voice_service, null)
+        inputRoot = view as LinearLayout
         // Lift the bar above the gesture/button navigation strip (IME
         // windows run edge-to-edge; without this the pill slides under it).
         val baseBottomPx = (14 * resources.displayMetrics.density).toInt()
@@ -111,6 +118,11 @@ class MurrscribeInputMethodService : InputMethodService() {
             startRecording()
         }
         return view
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        dismissLanguagePanel()
+        super.onFinishInputView(finishingInput)
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -233,8 +245,21 @@ class MurrscribeInputMethodService : InputMethodService() {
         })
     }
 
-    /** Language picker: every language your installed packs already cover. */
+    /**
+     * Language picker: check any subset of the languages your installed
+     * packs cover (multi-select since 0.1.3 — the checked set is the
+     * whitelist engines may auto-detect among). Rendered as a panel
+     * inserted into the bar itself (PopupWindow never surfaces from an
+     * IME window — device-verified); changes apply immediately and
+     * tapping the language button again closes the panel.
+     */
     private fun showLanguagePicker(anchor: View) {
+        Log.d(TAG, "showLanguagePicker panelOpen=${languagePanel != null}")
+        // Toggle: tapping the language button while open closes the panel.
+        if (languagePanel != null) {
+            dismissLanguagePanel()
+            return
+        }
         val graph = appGraph()
         val installed = graph.catalogPacks
             .filter { graph.isPackInstalled(it) }
@@ -252,28 +277,143 @@ class MurrscribeInputMethodService : InputMethodService() {
             }
         }.distinct()
 
-        val popup = PopupMenu(this, anchor)
-        languages.forEachIndexed { index, code ->
+        fun labelOf(code: String): String {
             val label = try {
                 Locale.forLanguageTag(code).getDisplayLanguage(Locale.getDefault())
                     .replaceFirstChar { it.titlecase(Locale.getDefault()) }
             } catch (e: Exception) {
                 code
             }
-            val title = if (label.isBlank()) code.uppercase() else "$label (${code.uppercase()})"
-            popup.menu.add(0, index, 0, title)
+            return if (label.isBlank()) code.uppercase() else "$label (${code.uppercase()})"
         }
-        popup.menu.setGroupCheckable(0, true, true)
-        val currentIndex = languages.indexOfFirst {
-            it.equals(graph.selectedLanguage, ignoreCase = true)
+
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setBackgroundColor(
+                ContextCompat.getColor(
+                    this@MurrscribeInputMethodService,
+                    R.color.murrscribe_surface_container,
+                ),
+            )
         }
-        if (currentIndex >= 0) popup.menu.findItem(currentIndex)?.isChecked = true
-        popup.setOnMenuItemClickListener { item ->
-            graph.selectedLanguage = languages[item.itemId]
+        val onSurface = ContextCompat.getColor(this, R.color.murrscribe_on_surface)
+        var applying = false
+        var manualBeforeAuto = graph.selectedLanguages.takeIf { it.isNotEmpty() } ?: languages
+        val boxes = mutableListOf<Pair<String, CheckBox>>()
+        lateinit var autoBox: CheckBox
+        languages.forEach { code ->
+            val box = CheckBox(this).apply {
+                text = labelOf(code)
+                textSize = 15f
+                setTextColor(onSurface)
+                isChecked = graph.autoLanguageSelection ||
+                    graph.selectedLanguages.any { it.equals(code, true) }
+            }
+            box.setOnCheckedChangeListener { _, on ->
+                if (applying) return@setOnCheckedChangeListener
+                // In Auto the stored set is empty but every box is checked:
+                // the effective current set is the full picker list.
+                val current = graph.selectedLanguages
+                    .ifEmpty { languages }
+                if (!on && current.size <= 1 && current.any { it.equals(code, true) }) {
+                    // Last checked language: revert and say why.
+                    box.isChecked = true
+                    Toast.makeText(
+                        this@MurrscribeInputMethodService,
+                        R.string.set_languages_at_least_one,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    return@setOnCheckedChangeListener
+                }
+                val next = current.toMutableList()
+                if (on) {
+                    if (next.none { it.equals(code, true) }) next.add(code)
+                } else {
+                    next.removeAll { it.equals(code, true) }
+                }
+                // Persist in picker order so the primary (first) is stable.
+                val chosen = languages.filter { c -> next.any { it.equals(c, true) } }
+                graph.selectedLanguages = chosen
+                manualBeforeAuto = chosen
+                if (autoBox.isChecked) {
+                    applying = true
+                    autoBox.isChecked = false
+                    applying = false
+                }
+                refreshBar()
+            }
+            boxes += code to box
+            container.addView(box)
+        }
+        // Auto row (inserted on top): empty stored selection = every pack
+        // may use all of its own languages. Manual toggles below exit it.
+        autoBox = CheckBox(this).apply {
+            text = getString(R.string.languages_pick_auto)
+            textSize = 15f
+            setTextColor(onSurface)
+            isChecked = graph.autoLanguageSelection
+        }
+        autoBox.setOnCheckedChangeListener { _, on ->
+            if (applying) return@setOnCheckedChangeListener
+            applying = true
+            if (on) {
+                manualBeforeAuto = graph.selectedLanguages.takeIf { it.isNotEmpty() }
+                    ?: manualBeforeAuto
+                graph.selectedLanguages = emptyList()
+                boxes.forEach { (_, box) ->
+                    box.isChecked = true
+                    box.isEnabled = false
+                    box.alpha = 0.45f
+                }
+            } else {
+                val restored = manualBeforeAuto
+                    .filter { c -> languages.any { it.equals(c, true) } }
+                    .ifEmpty { languages }
+                graph.selectedLanguages = restored
+                boxes.forEach { (code, box) ->
+                    box.isChecked = restored.any { it.equals(code, true) }
+                    box.isEnabled = true
+                    box.alpha = 1f
+                }
+            }
+            applying = false
             refreshBar()
-            true
         }
-        popup.show()
+        if (graph.autoLanguageSelection) {
+            boxes.forEach { (_, box) ->
+                box.isEnabled = false
+                box.alpha = 0.45f
+            }
+        }
+        container.addView(autoBox, 0)
+
+        // Present inside the IME window itself: PopupWindow (any show
+        // style) never surfaces from an IME window on-device — it is
+        // created but clipped/z-order-hidden under the keyboard. The bar
+        // root is wrap-content, so inserting the panel at its top grows
+        // the IME window upward instead. Tap the language button again
+        // (or start recording) to dismiss.
+        languagePanel = container
+        inputRoot.addView(
+            container,
+            0,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(10) },
+        )
+        inputRoot.requestLayout()
+        anchor.rootView.requestLayout()
+        Log.d(TAG, "language panel inserted, rootChildren=${inputRoot.childCount} rootH=${inputRoot.height}")
+    }
+
+    private fun dismissLanguagePanel() {
+        val panel = languagePanel ?: return
+        languagePanel = null
+        if (::inputRoot.isInitialized) inputRoot.removeView(panel)
     }
 
     private fun refreshBar() {
@@ -282,7 +422,12 @@ class MurrscribeInputMethodService : InputMethodService() {
         btnModeAuto.setImageResource(
             if (graph.imeAutoMode) R.drawable.ic_auto_on_36dp else R.drawable.ic_auto_off_36dp,
         )
-        btnLanguage.text = graph.selectedLanguage.uppercase().take(2)
+        val langs = graph.selectedLanguages
+        btnLanguage.text = when {
+            langs.isEmpty() -> "AUTO"
+            langs.size == 1 -> langs.first().uppercase().take(2)
+            else -> langs.first().uppercase().take(2) + "+" + (langs.size - 1)
+        }
         updateRecordIcon()
     }
 
@@ -298,6 +443,7 @@ class MurrscribeInputMethodService : InputMethodService() {
     }
 
     private fun setRecordTint(recording: Boolean) {
+        if (recording) dismissLanguagePanel()
         val colorRes = if (recording) R.color.murrscribe_coral else R.color.murrscribe_primary
         btnRecord.backgroundTintList =
             android.content.res.ColorStateList.valueOf(ContextCompat.getColor(this, colorRes))

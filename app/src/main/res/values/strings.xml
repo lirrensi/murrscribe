@@ -43,7 +43,7 @@
     <string name="setup_title">Model setup</string>
     <string name="setup_intro">Choose your spoken language, then download a pack that covers it. Packs are verified (size + SHA-256) and stored outside the app — dictation stays fully offline.</string>
     <string name="setup_your_language">Your spoken language</string>
-    <string name="setup_language_hint">Packs covering this language are marked “Covers your language”.</string>
+    <string name="setup_language_hint">Packs covering any of these languages are marked “Covers your language”.</string>
     <string name="setup_cancel_download">Cancel download</string>
     <string name="setup_available">Available packs</string>
     <string name="setup_update_index">Update index</string>
@@ -52,7 +52,7 @@
     <string name="setup_status_index_updated">Model index updated from Git — %1$d packs available below.</string>
     <string name="setup_status_index_current">Model index is already up to date (%1$d packs).</string>
     <string name="setup_status_index_failed">Could not refresh the model index (%1$s). Using the bundled/cached index.</string>
-    <string name="setup_status_language">Spoken language: %1$s. Packs covering it are marked below.</string>
+    <string name="setup_status_language">Spoken languages: %1$s. Packs covering any of them are marked below.</string>
     <string name="setup_status_selected">%1$s selected for dictation.</string>
     <string name="setup_status_deleted">%1$s deleted.</string>
     <string name="setup_status_downloading_pack">Downloading %1$s…</string>
@@ -82,11 +82,19 @@
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_intro">Everything here applies immediately and stays on this phone. Model packs and the Git index live in Model setup.</string>
+    <string name="sec_languages">SPOKEN LANGUAGES</string>
+    <string name="set_languages_hint">Dictation only uses checked languages. Uncheck one and it is never auto-detected — e.g. with Ukrainian unchecked, Russian speech cannot be misread as Ukrainian. The first checked language is the primary, used when a model supports only one language at a time.</string>
+    <string name="set_languages_at_least_one">Keep at least one language selected</string>
+    <string name="languages_pick_title">Spoken languages</string>
+    <string name="set_languages_auto">Auto — all installed-pack languages</string>
+    <string name="set_languages_auto_sub">Every pack may use all of its own languages, including packs installed later. Uncheck to restrict manually.</string>
+    <string name="languages_pick_auto">Auto</string>
+    <string name="languages_auto_label">Auto — all pack languages</string>
     <string name="sec_detection">LANGUAGE DETECTION</string>
     <string name="set_detect">Detect spoken language</string>
-    <string name="set_detect_sub">Off = always use the language you picked (keyboard picker / Model setup).</string>
+    <string name="set_detect_sub">Off = always use your primary language. Telegram tinyasr still auto-switches among your checked languages; this toggle controls Sherpa LID for Sherpa packs.</string>
     <string name="set_det_telegram">Telegram auto-switch (default)</string>
-    <string name="set_det_telegram_sub">Telegram tinyasr tries every language in its pack and keeps the surest match.</string>
+    <string name="set_det_telegram_sub">Telegram tinyasr auto-switches among your checked languages its pack covers and keeps the surest match. Unchecked languages are never offered.</string>
     <string name="set_det_sherpa">Sherpa Whisper LID</string>
     <string name="set_det_sherpa_sub">Sherpa-ONNX identifies the language first, using an installed multilingual Whisper pack (tiny recommended).</string>
     <string name="set_det_hint">Detection chooses the language per dictation; your picked language stays the fallback. A dedicated Telegram TinyLID model needs a newer native library — it is not in this build yet.</string>

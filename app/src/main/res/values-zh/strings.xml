@@ -78,11 +78,15 @@
 
     <string name="settings_title">设置</string>
     <string name="settings_intro">这里的设置立即生效，并只保存在这台手机上。模型包与 Git 索引在“模型设置”中管理。</string>
+    <string name="set_languages_auto">自动 — 已安装模型包的全部语言</string>
+    <string name="set_languages_auto_sub">每个模型包可使用其全部语言，包括以后安装的。取消勾选即可手动限制。</string>
+    <string name="languages_pick_auto">自动</string>
+    <string name="languages_auto_label">自动 — 模型包全部语言</string>
     <string name="sec_detection">语言检测</string>
     <string name="set_detect">检测所说语言</string>
     <string name="set_detect_sub">关闭 = 始终使用您选择的语言（键盘选择器 / 模型设置）。</string>
     <string name="set_det_telegram">Telegram 自动切换（默认）</string>
-    <string name="set_det_telegram_sub">Telegram tinyasr 会尝试模型包中的每种语言，保留最确定的一种。</string>
+    <string name="set_det_telegram_sub">Telegram tinyasr 会在模型包覆盖的已选语言之间自动切换，并保留最确定的一种。未选语言永不参与。</string>
     <string name="set_det_sherpa">Sherpa Whisper LID</string>
     <string name="set_det_sherpa_sub">Sherpa-ONNX 先用已安装的多语言 Whisper 包（推荐 tiny）识别语言。</string>
     <string name="set_det_hint">检测会为每次听写选择语言；您选择的语言仍是后备。专用的 Telegram TinyLID 模型需要更新的原生库——此版本尚未包含。</string>

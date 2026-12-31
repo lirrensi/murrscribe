@@ -13,16 +13,21 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.divider.MaterialDivider
 import com.google.android.material.radiobutton.MaterialRadioButton
 import com.google.android.material.switchmaterial.SwitchMaterial
+import com.murrscribe.core.DefaultCatalog
+import com.murrscribe.core.LanguageSelection
 import com.murrscribe.engine.remote.RemoteProviders
 import com.murrscribe.engine.remote.RemoteRequestBuilder
+import java.util.Locale
 
 /**
  * The app's Settings page (donor inventories: Whisper+ SettingsActivity and
@@ -61,6 +66,103 @@ class SettingsActivity : AppCompatActivity() {
         val graph = appGraph()
 
         intro(getString(R.string.settings_intro))
+
+        // ------------------------------------------------ spoken languages
+        // The checked set is a whitelist every engine path enforces:
+        // unchecked languages are never offered to auto-detection, so e.g.
+        // an en+ru user can't have Russian misread as Ukrainian any more.
+        section(getString(R.string.sec_languages))
+        val languagesCard = card()
+        val availableLanguages = run {
+            val fromInstalled = graph.catalogPacks
+                .filter { graph.isPackInstalled(it) }
+                .flatMap { it.languages }
+            val base = fromInstalled.ifEmpty {
+                graph.catalogById(DefaultCatalog.DEFAULT_PACK_ID)?.languages.orEmpty()
+            }.ifEmpty { listOf("en") }
+            // Always list currently checked languages too, so they can be
+            // unchecked even if their pack was deleted since.
+            (base.mapNotNull { LanguageSelection.base(it) } + graph.selectedLanguages)
+                .distinct()
+        }
+        val langChecks = mutableListOf<Triple<String, View, MaterialCheckBox>>()
+        var applyingAuto = false
+        var manualBeforeAuto = graph.selectedLanguages.takeIf { it.isNotEmpty() }
+            ?: availableLanguages
+        fun persistLanguages() {
+            if (applyingAuto) return
+            val chosen = availableLanguages.filter { code ->
+                langChecks.firstOrNull { it.first == code }?.third?.isChecked == true
+            }
+            if (chosen.isNotEmpty()) {
+                graph.selectedLanguages = chosen
+                manualBeforeAuto = chosen
+            }
+        }
+        fun setLanguageRowsEnabled(enabled: Boolean) {
+            langChecks.forEach { (_, row, box) ->
+                row.isEnabled = enabled
+                row.alpha = if (enabled) 1f else 0.45f
+                box.isEnabled = enabled
+            }
+        }
+        // Auto: no stored restriction — every pack uses all of its own
+        // languages (including packs installed later). Toggling off
+        // restores the manual set from before Auto was switched on.
+        checkRow(
+            languagesCard,
+            getString(R.string.set_languages_auto),
+            getString(R.string.set_languages_auto_sub),
+            graph.autoLanguageSelection,
+        ) { on ->
+            applyingAuto = true
+            if (on) {
+                manualBeforeAuto = graph.selectedLanguages.takeIf { it.isNotEmpty() }
+                    ?: manualBeforeAuto
+                graph.selectedLanguages = emptyList()
+                langChecks.forEach { it.third.isChecked = true }
+                setLanguageRowsEnabled(false)
+            } else {
+                val restored = manualBeforeAuto
+                    .filter { code -> availableLanguages.any { it.equals(code, true) } }
+                    .ifEmpty { availableLanguages }
+                graph.selectedLanguages = restored
+                langChecks.forEach { (code, _, box) ->
+                    box.isChecked = restored.any { it.equals(code, ignoreCase = true) }
+                }
+                setLanguageRowsEnabled(true)
+            }
+            applyingAuto = false
+        }
+        divider(languagesCard)
+        var firstLangRow = true
+        for (code in availableLanguages) {
+            if (!firstLangRow) divider(languagesCard)
+            firstLangRow = false
+            lateinit var box: MaterialCheckBox
+            val (rowView, assigned) = checkRow(
+                languagesCard,
+                languageLabel(code),
+                null,
+                graph.autoLanguageSelection ||
+                    graph.selectedLanguages.any { it.equals(code, ignoreCase = true) },
+                enabled = !graph.autoLanguageSelection,
+            ) { on ->
+                if (applyingAuto) return@checkRow
+                if (!on && langChecks.count { it.third.isChecked } == 0) {
+                    // Last checked language: keep it, say why.
+                    box.isChecked = true
+                    Toast.makeText(
+                        this, R.string.set_languages_at_least_one, Toast.LENGTH_SHORT,
+                    ).show()
+                    return@checkRow
+                }
+                persistLanguages()
+            }
+            box = assigned
+            langChecks += Triple(code, rowView, box)
+        }
+        hint(languagesCard, getString(R.string.set_languages_hint))
 
         // ------------------------------------------------ language detection
         section(getString(R.string.sec_detection))
@@ -466,6 +568,46 @@ class SettingsActivity : AppCompatActivity() {
             setOnCheckedChangeListener { _, on -> onChange(on) }
         }
         row.addView(sw)
+    }
+
+    /** Returns the row + its checkbox so callers can read/revert state. */
+    private fun checkRow(
+        parent: LinearLayout,
+        title: String,
+        sub: String?,
+        checked: Boolean,
+        enabled: Boolean = true,
+        onChange: (Boolean) -> Unit,
+    ): Pair<View, MaterialCheckBox> {
+        val row = baseRow(parent)
+        titles(row, title, sub)
+        val box = MaterialCheckBox(this).apply {
+            isChecked = checked
+            isFocusable = false
+            isEnabled = enabled
+            setOnCheckedChangeListener { _, on -> onChange(on) }
+        }
+        row.addView(box)
+        row.isEnabled = enabled
+        row.alpha = if (enabled) 1f else 0.45f
+        row.setOnClickListener { if (row.isEnabled) box.isChecked = !box.isChecked }
+        return row to box
+    }
+
+    /** "English (en)" — display name in the device locale, never a bare code. */
+    private fun languageLabel(code: String): String {
+        val base = LanguageSelection.base(code) ?: code
+        val display = try {
+            Locale.forLanguageTag(base).getDisplayLanguage(Locale.getDefault())
+                .replaceFirstChar { it.titlecase(Locale.getDefault()) }
+        } catch (e: Exception) {
+            base
+        }
+        return if (display.isBlank() || display.equals(base, ignoreCase = true)) {
+            base.uppercase(Locale.ROOT)
+        } else {
+            "$display (${base.lowercase(Locale.ROOT)})"
+        }
     }
 
     /** Returns the row + its radio so callers can manage enable state. */

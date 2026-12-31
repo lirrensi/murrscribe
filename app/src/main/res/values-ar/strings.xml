@@ -78,11 +78,15 @@
 
     <string name="settings_title">الإعدادات</string>
     <string name="settings_intro">كل شيء يُطبّق فوراً ويبقى على هذا الهاتف. حزم النماذج وفهرس Git في إعداد النماذج.</string>
+    <string name="set_languages_auto">تلقائي — جميع لغات الحزم المثبتة</string>
+    <string name="set_languages_auto_sub">يمكن لكل حزمة استخدام جميع لغاتها، بما في ذلك المثبتة لاحقًا. ألغِ التحديد للقيود اليدوي.</string>
+    <string name="languages_pick_auto">تلقائي</string>
+    <string name="languages_auto_label">تلقائي — جميع لغات الحزمة</string>
     <string name="sec_detection">كشف اللغة</string>
     <string name="set_detect">كشف اللغة المنطوقة</string>
     <string name="set_detect_sub">إيقاف = استخدام اللغة التي اخترتها دائماً (منتقي لوحة المفاتيح / إعداد النماذج).</string>
     <string name="set_det_telegram">التبديل التلقائي من Telegram (الافتراضي)</string>
-    <string name="set_det_telegram_sub">يجرب Telegram tinyasr كل لغة في الحزمة ويحتفظ بالأوثق.</string>
+    <string name="set_det_telegram_sub">يبدّل Telegram tinyasr تلقائيًا بين لغاتك المحددة التي يغطيها الحزمة ويحتفظ بالأوثق. اللغات غير المحددة لا تُقترح أبدًا.</string>
     <string name="set_det_sherpa">Sherpa Whisper LID</string>
     <string name="set_det_sherpa_sub">يحدد Sherpa-ONNX اللغة أولاً باستخدام حزمة Whisper متعددة اللغات مثبّتة (يُنصح بـ tiny).</string>
     <string name="set_det_hint">يختار الكشف اللغة لكل إملاء؛ ولغتك المختارة هي الاحتياطية. نموذج Telegram TinyLID المخصص يحتاج مكتبة أصلية أحدث — غير موجود في هذا البناء بعد.</string>
