@@ -111,6 +111,15 @@ object RemoteProviders {
             defaultModel = "openai/whisper-large-v3-turbo",
         ),
         RemoteProviderPreset(
+            id = "openrouter",
+            displayName = "OpenRouter",
+            subtitle = "openai/whisper-large-v3 · many STT models · Bearer key",
+            wireFormat = WireFormat.OPENAI_MULTIPART,
+            authStyle = AuthStyle.BEARER,
+            endpointUrl = "https://openrouter.ai/api/v1/audio/transcriptions",
+            defaultModel = "openai/whisper-large-v3",
+        ),
+        RemoteProviderPreset(
             id = "custom-openai",
             displayName = "Custom server (OpenAI-compatible)",
             subtitle = "Your own Whisper server · key optional",

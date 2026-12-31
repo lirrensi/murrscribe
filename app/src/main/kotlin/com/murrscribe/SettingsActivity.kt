@@ -25,8 +25,15 @@ import com.google.android.material.radiobutton.MaterialRadioButton
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.murrscribe.core.DefaultCatalog
 import com.murrscribe.core.LanguageSelection
+import com.murrscribe.core.Transcript
 import com.murrscribe.engine.remote.RemoteProviders
 import com.murrscribe.engine.remote.RemoteRequestBuilder
+import com.murrscribe.engine.remote.RemoteTextFixer
+import com.murrscribe.engine.remote.TextFixPresets
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
@@ -39,6 +46,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private lateinit var body: LinearLayout
     private val radioGroups = mutableListOf<RadioGroup>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private inner class RadioGroup(
         val rows: MutableList<Triple<View, MaterialRadioButton, String>> = mutableListOf(),
@@ -277,6 +285,174 @@ class SettingsActivity : AppCompatActivity() {
             getString(R.string.set_cleanup_sub),
             graph.cleanupEnabled,
         ) { graph.cleanupEnabled = it }
+
+        // ------------------------------------------------ AI text fixing (opt-in)
+        // One unified OpenAI-compatible endpoint (base URL + optional key
+        // + model id). Quick-fill sets the base (e.g. OpenRouter) in two
+        // taps; Fetch models replaces typing a model id by picking one.
+        // Custom IDs typed into the model field always work as-is.
+        section(getString(R.string.sec_textfix))
+        val fixCard = card()
+        val fixFields = mutableListOf<EditText>()
+        lateinit var fixBaseEdit: EditText
+        lateinit var fixModelEdit: EditText
+        fun setFixFieldsEnabled(on: Boolean) {
+            for (f in fixFields) {
+                f.isEnabled = on
+                f.alpha = if (on) 1f else 0.45f
+            }
+        }
+        switchRow(
+            fixCard,
+            getString(R.string.set_fix),
+            getString(R.string.set_fix_sub),
+            graph.textFixEnabled,
+        ) { on ->
+            graph.textFixEnabled = on
+            setFixFieldsEnabled(on)
+        }
+        divider(fixCard)
+        linkRow(
+            fixCard,
+            getString(R.string.set_fix_quickfill),
+            getString(R.string.set_fix_quickfill_sub),
+        ) {
+            val labels = TextFixPresets.list.map { preset ->
+                "${preset.displayName} — ${preset.baseUrl.ifBlank { "(LAN URL)" }}"
+            }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle(getString(R.string.set_fix_quickfill))
+                .setSingleChoiceItems(labels, -1) { dialog, which ->
+                    val preset = TextFixPresets.list[which]
+                    graph.textFixBaseUrl = preset.baseUrl
+                    fixBaseEdit.setText(preset.baseUrl)
+                    if (preset.suggestedModel.isNotBlank()) {
+                        graph.textFixModel = preset.suggestedModel
+                        fixModelEdit.setText(preset.suggestedModel)
+                    }
+                    dialog.dismiss()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+        divider(fixCard)
+        fixBaseEdit = inputRow(
+            fixCard,
+            getString(R.string.set_fix_base),
+            "https://openrouter.ai/api/v1",
+            password = false,
+            initial = graph.textFixBaseUrl,
+        ) { graph.textFixBaseUrl = it }
+        fixFields += fixBaseEdit
+        divider(fixCard)
+        fixFields += inputRow(
+            fixCard,
+            getString(R.string.set_fix_key),
+            getString(R.string.set_fix_key_sub),
+            password = true,
+            initial = graph.textFixApiKey,
+        ) { graph.textFixApiKey = it }
+        divider(fixCard)
+        fixModelEdit = inputRow(
+            fixCard,
+            getString(R.string.set_fix_model),
+            getString(R.string.set_fix_model_sub),
+            password = false,
+            initial = graph.textFixModel,
+        ) { graph.textFixModel = it }
+        fixFields += fixModelEdit
+        divider(fixCard)
+        fixFields += promptRow(
+            fixCard,
+            getString(R.string.set_fix_prompt),
+            RemoteTextFixer.DEFAULT_SYSTEM_PROMPT,
+            graph.textFixPrompt,
+        ) { graph.textFixPrompt = it }
+        setFixFieldsEnabled(graph.textFixEnabled)
+        divider(fixCard)
+        linkRow(
+            fixCard,
+            getString(R.string.set_fix_fetch),
+            getString(R.string.set_fix_fetch_sub),
+        ) {
+            val cfg = graph.textFixConfig()
+            if (cfg.normalizedBase() == null) {
+                Toast.makeText(this, R.string.set_fix_not_ready, Toast.LENGTH_SHORT).show()
+            } else {
+                val progress = AlertDialog.Builder(this)
+                    .setMessage(getString(R.string.set_fix_working))
+                    .setCancelable(false)
+                    .create()
+                progress.show()
+                scope.launch {
+                    try {
+                        val models = RemoteTextFixer.fetchModels(cfg)
+                        progress.dismiss()
+                        if (models.isEmpty()) {
+                            Toast.makeText(
+                                this@SettingsActivity,
+                                getString(R.string.set_fix_fetch_failed, "empty list"),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        } else {
+                            AlertDialog.Builder(this@SettingsActivity)
+                                .setTitle(getString(R.string.set_fix_fetch_title))
+                                .setSingleChoiceItems(
+                                    models.toTypedArray(),
+                                    models.indexOf(graph.textFixModel),
+                                ) { dialog, which ->
+                                    graph.textFixModel = models[which]
+                                    fixModelEdit.setText(models[which])
+                                    dialog.dismiss()
+                                }
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .show()
+                        }
+                    } catch (e: Exception) {
+                        progress.dismiss()
+                        AlertDialog.Builder(this@SettingsActivity)
+                            .setMessage(getString(R.string.set_fix_fetch_failed, e.message ?: "error"))
+                            .setPositiveButton(android.R.string.ok, null)
+                            .show()
+                    }
+                }
+            }
+        }
+        divider(fixCard)
+        linkRow(
+            fixCard,
+            getString(R.string.set_fix_test),
+            getString(R.string.set_fix_test_sub),
+        ) {
+            val cfg = graph.textFixConfig()
+            if (!cfg.isReady()) {
+                Toast.makeText(this, R.string.set_fix_not_ready, Toast.LENGTH_SHORT).show()
+            } else {
+                val progress = AlertDialog.Builder(this)
+                    .setMessage(getString(R.string.set_fix_working))
+                    .setCancelable(false)
+                    .create()
+                progress.show()
+                scope.launch {
+                    val sample = "um hello uh this is teh test and the the model shoud fix this"
+                    val message = try {
+                        val out = RemoteTextFixer(cfg).process(
+                            Transcript(text = sample, language = "en", rawText = sample),
+                            "en",
+                        )
+                        "$sample\n\n→\n\n${out.text}"
+                    } catch (e: Exception) {
+                        e.message ?: "error"
+                    }
+                    progress.dismiss()
+                    AlertDialog.Builder(this@SettingsActivity)
+                        .setTitle(getString(R.string.set_fix_test_title))
+                        .setMessage(message)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }
+            }
+        }
 
         // ------------------------------------------------ remote (opt-in)
         section(getString(R.string.sec_remote))
@@ -693,6 +869,52 @@ class SettingsActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(e: Editable?) {
                 onText(e?.toString()?.trim().orEmpty())
+            }
+        })
+        col.addView(edit)
+        parent.addView(col)
+        return edit
+    }
+
+    /**
+     * Multi-line prompt editor: [hintText] is the built-in default
+     * prompt shown (greyed) while the field is empty — blank always
+     * means "use the default", typing replaces it wholesale.
+     */
+    private fun promptRow(
+        parent: LinearLayout,
+        label: String,
+        hintText: String,
+        initial: String,
+        onText: (String) -> Unit,
+    ): EditText {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(10), 0, dp(10))
+        }
+        col.addView(TextView(this).apply {
+            text = label
+            textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(onSurface())
+        })
+        val edit = EditText(this).apply {
+            hint = hintText
+            textSize = 14f
+            isSingleLine = false
+            minLines = 4
+            maxLines = 10
+            gravity = Gravity.TOP or Gravity.START
+            setText(initial)
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        edit.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(e: Editable?) {
+                onText(e?.toString().orEmpty())
             }
         })
         col.addView(edit)

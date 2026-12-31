@@ -119,6 +119,26 @@
     <string name="sec_writing">النص</string>
     <string name="set_cleanup">تنظيف الكلام</string>
     <string name="set_cleanup_sub">يزيل الترددات الإنجليزية مثل «um». مقيد باللغة؛ وإلا يُحفظ أسلوبك الأصلي.</string>
+    <string name="sec_textfix">تصحيح النص بالذكاء الاصطناعي (اختياري)</string>
+    <string name="set_fix">تصحيح النص بالذكاء الاصطناعي بعد الإملاء</string>
+    <string name="set_fix_sub">إيقاف (الافتراضي) = تبقى كلماتك كما نُسخت. تشغيل: يُرسل كل نص إلى النموذج أدناه لتصحيح الترقيم والأحرف والأخطاء الواضحة، بنفس اللغة ودون تغيير المعنى. أي فشل يبقي كلماتك الأصلية.</string>
+    <string name="set_fix_quickfill">ملء سريع لعنوان الأساس</string>
+    <string name="set_fix_quickfill_sub">اضغط ثم اختر موفرًا: يملأ عنوان الأساس ونموذجًا افتتاحيًا يمكنك تغييره. مفتاح API لا يُملأ أبدًا تلقائيًا.</string>
+    <string name="set_fix_base">عنوان الأساس</string>
+    <string name="set_fix_key">مفتاح API</string>
+    <string name="set_fix_key_sub">يُحفظ على هذا الهاتف فقط. اتركه فارغًا لخادم محلي/LAN لا يحتاج مفتاحًا.</string>
+    <string name="set_fix_model">معرّف النموذج</string>
+    <string name="set_fix_model_sub">اكتب أي معرّف نموذج، أو اجلب القائمة أدناه واختر واحدًا.</string>
+    <string name="set_fix_fetch">جلب قائمة النماذج</string>
+    <string name="set_fix_fetch_sub">يسأل عنوان الأساس عن نماذجه ويتيح لك اختيار واحد. المعرّفات المخصصة المكتوبة أعلاه تعمل دائمًا.</string>
+    <string name="set_fix_fetch_title">اختر نموذجًا</string>
+    <string name="set_fix_fetch_failed">تعذّر جلب النماذج: %1$s</string>
+    <string name="set_fix_test">تجربته على مثال</string>
+    <string name="set_fix_test_sub">يرسل جملة مثال واحدة عبر المصحح ويعرض قبل/بعد. يعمل حتى مع إيقاف التصحيح.</string>
+    <string name="set_fix_test_title">نتيجة المثال</string>
+    <string name="set_fix_not_ready">عيّن عنوان الأساس والنموذج أولًا — الملء السريع أعلاه يستطيع توفير الأساس.</string>
+    <string name="set_fix_working">جارٍ العمل…</string>
+    <string name="set_fix_prompt">تعليمات التصحيح (البرومبت)</string>
     <string name="sec_appearance">المظهر</string>
     <string name="theme_system">النظام</string>
     <string name="theme_system_sub">يتبع وضع النهار/الليل في Android.</string>

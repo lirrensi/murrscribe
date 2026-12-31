@@ -38,3 +38,30 @@ interface TextPostProcessor {
     val id: String
     suspend fun process(transcript: Transcript, language: String?): Transcript
 }
+
+/**
+ * Chains post-processors in order (e.g. deterministic cleanup rules,
+ * then the AI text fixer). A failing stage keeps the previous stage's
+ * output — post-processing can never lose the raw transcript.
+ * [kotlinx.coroutines.CancellationException] always propagates.
+ */
+class CompositeTextPostProcessor(
+    private val stages: List<TextPostProcessor>,
+) : TextPostProcessor {
+    override val id: String =
+        stages.joinToString("+") { it.id }.ifBlank { "composite-empty" }
+
+    override suspend fun process(transcript: Transcript, language: String?): Transcript {
+        var current = transcript
+        for (stage in stages) {
+            current = try {
+                stage.process(current, language)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                current
+            }
+        }
+        return current
+    }
+}

@@ -25,3 +25,8 @@ assets/murrscribe-logo-source.webp
 
 # Downstream engines fetched by pinned scripts (see module READMEs)
 engine-sherpa/libs/*.aar
+
+# Local provider API keys — never committed
+.env
+.env.*
+!.env.example

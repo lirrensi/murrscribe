@@ -125,6 +125,26 @@
     <string name="sec_writing">ТЕКСТ</string>
     <string name="set_cleanup">Очищать речь</string>
     <string name="set_cleanup_sub">Убирает английские «эм» и подобные колебания. Только для подходящих языков; иначе сохраняется исходная формулировка.</string>
+    <string name="sec_textfix">ИИ-ИСПРАВЛЕНИЕ ТЕКСТА (НЕОБЯЗАТЕЛЬНО)</string>
+    <string name="set_fix">Исправлять текст ИИ после диктовки</string>
+    <string name="set_fix_sub">Выкл. (по умолчанию) = слова остаются как распознались (плюс очистка выше). Вкл.: готовый текст отправляется модели ниже — она исправляет пунктуацию, регистр и явные ошибки распознавания, сохраняя язык и смысл. При любой ошибке остаются ваши исходные слова.</string>
+    <string name="set_fix_quickfill">Быстро заполнить базовый URL</string>
+    <string name="set_fix_quickfill_sub">Нажмите и выберите провайдера — заполнятся базовый URL и стартовая модель, которую можно сменить. Ключ API никогда не заполняется автоматически.</string>
+    <string name="set_fix_base">Базовый URL</string>
+    <string name="set_fix_key">Ключ API</string>
+    <string name="set_fix_key_sub">Хранится только на этом телефоне. Оставьте пустым для локального/LAN-сервера без ключа.</string>
+    <string name="set_fix_model">ID модели</string>
+    <string name="set_fix_model_sub">Введите любой ID модели или загрузите список ниже и выберите.</string>
+    <string name="set_fix_prompt">Инструкции исправления (промпт)</string>
+    <string name="set_fix_fetch">Загрузить список моделей</string>
+    <string name="set_fix_fetch_sub">Запрашивает у базового URL его модели и даёт выбрать одну. Свои ID, введённые выше, работают в любом случае.</string>
+    <string name="set_fix_fetch_title">Выберите модель</string>
+    <string name="set_fix_fetch_failed">Не удалось загрузить модели: %1$s</string>
+    <string name="set_fix_test">Попробовать на примере</string>
+    <string name="set_fix_test_sub">Отправляет одно примерное предложение через исправление и показывает до/после. Работает даже при выключенном исправлении.</string>
+    <string name="set_fix_test_title">Результат примера</string>
+    <string name="set_fix_not_ready">Сначала укажите базовый URL и модель — быстрое заполнение выше поможет с URL.</string>
+    <string name="set_fix_working">Работаю…</string>
     <string name="sec_appearance">ОФОРМЛЕНИЕ</string>
     <string name="theme_system">Системная</string>
     <string name="theme_system_sub">Следует за днём/ночью Android.</string>

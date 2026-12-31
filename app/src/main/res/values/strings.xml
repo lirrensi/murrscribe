@@ -127,6 +127,26 @@
     <string name="sec_writing">WRITING</string>
     <string name="set_cleanup">Clean up speech</string>
     <string name="set_cleanup_sub">Removes English hesitations like “um”. Language-gated; raw wording is kept otherwise.</string>
+    <string name="sec_textfix">AI TEXT FIXING (OPTIONAL)</string>
+    <string name="set_fix">Fix text with AI after dictation</string>
+    <string name="set_fix_sub">Off (default) = your words stay as transcribed (plus the cleanup above). On: each finished transcript is sent to the model below to fix punctuation, casing and obvious recognition errors — same language, meaning preserved. Any failure keeps your original words.</string>
+    <string name="set_fix_quickfill">Quick-fill base URL</string>
+    <string name="set_fix_quickfill_sub">Tap, then pick a provider — fills the base URL and a starter model you can change. The API key is never filled for you.</string>
+    <string name="set_fix_base">Base URL</string>
+    <string name="set_fix_key">API key</string>
+    <string name="set_fix_key_sub">Stored only on this phone. Leave blank for a local/LAN server that needs no key.</string>
+    <string name="set_fix_model">Model ID</string>
+    <string name="set_fix_model_sub">Type any model ID, or fetch the provider list below and pick one.</string>
+    <string name="set_fix_prompt">Fixing instructions (prompt)</string>
+    <string name="set_fix_fetch">Fetch model list</string>
+    <string name="set_fix_fetch_sub">Asks the base URL for its models and lets you pick one. Custom IDs typed above always work too.</string>
+    <string name="set_fix_fetch_title">Pick a model</string>
+    <string name="set_fix_fetch_failed">Could not fetch models: %1$s</string>
+    <string name="set_fix_test">Try it on a sample</string>
+    <string name="set_fix_test_sub">Sends one sample sentence through the fixer and shows before/after. Works even while fixing is off.</string>
+    <string name="set_fix_test_title">Sample result</string>
+    <string name="set_fix_not_ready">Set a base URL and model first — quick-fill above can do the base.</string>
+    <string name="set_fix_working">Working…</string>
     <string name="sec_appearance">APPEARANCE</string>
     <string name="theme_system">System</string>
     <string name="theme_system_sub">Follows Android day/night.</string>

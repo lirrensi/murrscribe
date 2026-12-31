@@ -119,6 +119,26 @@
     <string name="sec_writing">文字</string>
     <string name="set_cleanup">清理口头语</string>
     <string name="set_cleanup_sub">移除英文填充词如“um”。按语言启用；否则保留原话。</string>
+    <string name="sec_textfix">AI 文本修正（可选）</string>
+    <string name="set_fix">听写后用 AI 修正文本</string>
+    <string name="set_fix_sub">关闭（默认）= 文本保持原样（加上方清理）。开启：每段转写发送至下方模型，修正标点、大小写与明显识别错误，语言和含义不变。任何失败都会保留原话。</string>
+    <string name="set_fix_quickfill">快速填充基础 URL</string>
+    <string name="set_fix_quickfill_sub">点按后选择提供商：填充基础 URL 和可更改的初始模型。API 密钥永不自动填充。</string>
+    <string name="set_fix_base">基础 URL</string>
+    <string name="set_fix_key">API 密钥</string>
+    <string name="set_fix_key_sub">仅保存在本机。本地/LAN 服务器无需密钥时留空。</string>
+    <string name="set_fix_model">模型 ID</string>
+    <string name="set_fix_model_sub">输入任意模型 ID，或获取下方列表后选择。</string>
+    <string name="set_fix_fetch">获取模型列表</string>
+    <string name="set_fix_fetch_sub">向基础 URL 请求其模型并让您选择。上方手输的自定义 ID 始终可用。</string>
+    <string name="set_fix_fetch_title">选择模型</string>
+    <string name="set_fix_fetch_failed">获取模型失败：%1$s</string>
+    <string name="set_fix_test">用示例试一试</string>
+    <string name="set_fix_test_sub">将一句话示例送入修正器并显示前后对比。修正关闭时也能使用。</string>
+    <string name="set_fix_test_title">示例结果</string>
+    <string name="set_fix_not_ready">请先设置基础 URL 和模型——上方快速填充可填入基础 URL。</string>
+    <string name="set_fix_working">处理中…</string>
+    <string name="set_fix_prompt">修正说明（提示词）</string>
     <string name="sec_appearance">外观</string>
     <string name="theme_system">跟随系统</string>
     <string name="theme_system_sub">跟随 Android 日夜模式。</string>

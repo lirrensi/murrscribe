@@ -38,7 +38,7 @@ class RemoteProvidersTest {
             }
         }
         // The providers everyone uses are present.
-        assertTrue(ids.containsAll(listOf("openai", "groq", "mistral", "elevenlabs", "deepgram", "azure", "google", "huggingface", "assemblyai", "custom-openai")))
+        assertTrue(ids.containsAll(listOf("openai", "groq", "mistral", "deepinfra", "openrouter", "elevenlabs", "deepgram", "azure", "google", "huggingface", "assemblyai", "custom-openai")))
     }
 
     @Test
@@ -95,6 +95,24 @@ class RemoteProvidersTest {
         assertTrue(body.contains("ru"))
         assertTrue(body.contains("filename=\"audio.wav\""))
         assertTrue(body.contains("RIFF"))
+    }
+
+    @Test
+    fun openRouterMultipartSyntax() {
+        val req = RemoteRequestBuilder.build(
+            RemoteAsrConfig(providerId = "openrouter", apiKey = "or-test-key"),
+            pcm, "ru",
+        )
+        assertEquals("POST", req.method)
+        assertEquals("https://openrouter.ai/api/v1/audio/transcriptions", req.url)
+        assertEquals("Bearer or-test-key", req.headers["Authorization"])
+        val body = req.body.toString(Charsets.UTF_8)
+        assertTrue(body.contains("openai/whisper-large-v3"))
+        assertTrue(body.contains("name=\"language\""))
+        assertTrue(body.contains("filename=\"audio.wav\""))
+        val cfg = RemoteAsrConfig(providerId = "openrouter", apiKey = "k")
+        assertEquals("openai/whisper-large-v3", cfg.effectiveModel())
+        assertEquals(WireFormat.OPENAI_MULTIPART, cfg.effectiveWire())
     }
 
     @Test
@@ -498,6 +516,72 @@ class RemoteProvidersTest {
         }, "/v1/audio/transcriptions" to { ex ->
             ex.requestBody.readBytes()
             respond(ex, """{"error":{"message":"invalid api key"}}""", code = 401)
+        })
+    }
+
+    @Test
+    fun everyPresetBuildsSaneRequest() {
+        // Every preset in the picker: builds a POST to its resolved
+        // endpoint with the auth style it declares. Custom gets a
+        // localhost endpoint injected (its preset endpoint is blank).
+        for (preset in RemoteProviders.presets) {
+            val cfg = RemoteAsrConfig(
+                providerId = preset.id,
+                apiKey = "fake-${preset.id}-key",
+                endpointUrl = if (preset.id == "custom-openai") {
+                    "http://127.0.0.1:9/v1/audio/transcriptions"
+                } else {
+                    ""
+                },
+            )
+            val req = RemoteRequestBuilder.build(cfg, pcm, "ru")
+            assertEquals("${preset.id} method", "POST", req.method)
+            assertTrue(
+                "${preset.id} url ${req.url}",
+                req.url.startsWith("https://") || req.url.startsWith("http://127.0.0.1"),
+            )
+            val auth = req.headers.values.joinToString(" ")
+            assertTrue("${preset.id} auth header present", auth.contains("fake-${preset.id}-key"))
+            assertTrue("${preset.id} non-empty body", req.body.isNotEmpty())
+            if (preset.defaultModel.isNotBlank()) {
+                val haystack = req.url + req.body.toString(Charsets.UTF_8)
+                assertTrue("${preset.id} carries default model ${preset.defaultModel}", haystack.contains(preset.defaultModel))
+            }
+        }
+    }
+
+    @Test
+    fun everyOpenAiCompatiblePresetRunsEndToEnd() {
+        // The six OPENAI_MULTIPART presets share a builder, but each has
+        // its own endpoint/default model — drive each preset end-to-end
+        // against one localhost mock and check its model + auth landed.
+        var capturedBody = ""
+        var capturedAuth: String? = null
+        withServer({ port ->
+            val ids = listOf("openai", "groq", "mistral", "deepinfra", "openrouter", "custom-openai")
+            for (id in ids) {
+                capturedBody = ""
+                capturedAuth = null
+                val preset = RemoteProviders.byId(id)!!
+                val cfg = RemoteAsrConfig(
+                    providerId = id,
+                    endpointUrl = "http://127.0.0.1:$port/v1/audio/transcriptions",
+                    apiKey = if (preset.requiresApiKey) "fake-$id-key" else "",
+                )
+                val t = runBlocking { transcribeWith(RemoteAsrEngine(cfg), "en") }
+                assertEquals("$id text", "ok", t.text)
+                assertTrue("$id sent its default model", capturedBody.contains(preset.defaultModel))
+                assertTrue("$id sent the audio file", capturedBody.contains("filename=\"audio.wav\""))
+                if (preset.requiresApiKey) {
+                    assertEquals("$id auth", "Bearer fake-$id-key", capturedAuth)
+                } else {
+                    assertEquals("$id sends no auth without a key", null, capturedAuth)
+                }
+            }
+        }, "/v1/audio/transcriptions" to { ex ->
+            capturedAuth = ex.requestHeaders.getFirst("Authorization")
+            capturedBody = ex.requestBody.readBytes().toString(Charsets.UTF_8)
+            respond(ex, """{"text":"ok","language":"en"}""")
         })
     }
 

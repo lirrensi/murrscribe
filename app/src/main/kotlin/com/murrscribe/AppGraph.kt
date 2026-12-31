@@ -11,13 +11,17 @@ import com.murrscribe.core.AsrUnavailableException
 import com.murrscribe.core.DefaultCatalog
 import com.murrscribe.core.LoadRequest
 import com.murrscribe.core.ModelDescriptor
+import com.murrscribe.core.CompositeTextPostProcessor
 import com.murrscribe.core.DictationCoordinator
 import com.murrscribe.core.LanguageSelection
+import com.murrscribe.core.TextPostProcessor
 import com.murrscribe.core.Transcript
 import com.murrscribe.engine.fake.FakeAsrEngine
 import com.murrscribe.engine.remote.RemoteAsrConfig
 import com.murrscribe.engine.remote.RemoteAsrEngine
 import com.murrscribe.engine.remote.RemoteProviders
+import com.murrscribe.engine.remote.RemoteTextFixer
+import com.murrscribe.engine.remote.TextFixConfig
 import com.murrscribe.engine.sherpa.SherpaLanguageDetector
 import com.murrscribe.engine.sherpa.SherpaOnnxEngine
 import com.murrscribe.engine.tinyasr.TinyAsrEngine
@@ -256,6 +260,44 @@ class AppGraph(private val context: Context) {
         return true
     }
 
+    // --- AI text fixing (opt-in; off = words untouched) -----------------------
+    // One unified OpenAI-compatible endpoint (base URL + optional key +
+    // model id) used for a single chat request per dictation, after the
+    // deterministic cleanup rules. Separate key from remote ASR so the
+    // fixer can be a different provider (or a LAN server needing none).
+    // Any failure keeps the raw/cleaned wording — see RemoteTextFixer.
+
+    var textFixEnabled: Boolean
+        get() = settingsPrefs.getBoolean("fix_enabled", false)
+        set(value) = settingsPrefs.edit().putBoolean("fix_enabled", value).apply().let { }
+
+    var textFixBaseUrl: String
+        get() = settingsPrefs.getString("fix_base_url", "") ?: ""
+        set(value) = settingsPrefs.edit().putString("fix_base_url", value).apply().let { }
+
+    var textFixApiKey: String
+        get() = settingsPrefs.getString("fix_api_key", "") ?: ""
+        set(value) = settingsPrefs.edit().putString("fix_api_key", value).apply().let { }
+
+    var textFixModel: String
+        get() = settingsPrefs.getString("fix_model", "") ?: ""
+        set(value) = settingsPrefs.edit().putString("fix_model", value).apply().let { }
+
+    /** Blank = the fixer's built-in fixing instructions. */
+    var textFixPrompt: String
+        get() = settingsPrefs.getString("fix_prompt", "") ?: ""
+        set(value) = settingsPrefs.edit().putString("fix_prompt", value).apply().let { }
+
+    fun textFixConfig(): TextFixConfig = TextFixConfig(
+        baseUrl = textFixBaseUrl,
+        apiKey = textFixApiKey,
+        model = textFixModel,
+        systemPrompt = textFixPrompt,
+    )
+
+    /** True when an enabled fixer can actually be attempted right now. */
+    fun textFixReady(): Boolean = textFixEnabled && textFixConfig().isReady()
+
     /** Pushes the floating-door settings across the module bridge. */
     fun syncFloatingSettings() {
         FloatingHost.quietStopMs = floatingQuietStopMs
@@ -305,9 +347,23 @@ class AppGraph(private val context: Context) {
             ?: catalogPacks.firstOrNull()
             ?: DefaultCatalog.packs.first()
 
-    /** Coordinator wired with Kotlin text rules (raw fallback built in). */
-    fun coordinatorFor(engine: AsrEngine): DictationCoordinator =
-        DictationCoordinator(engine, if (cleanupEnabled) KotlinTextPostProcessor() else null)
+    /**
+     * Coordinator wired with the post-processing chain: deterministic
+     * Kotlin rules first (when cleanup is on), then the opt-in AI text
+     * fixer (when enabled + configured). Every stage falls back to the
+     * previous wording on failure, so dictation is never lost.
+     */
+    fun coordinatorFor(engine: AsrEngine): DictationCoordinator {
+        val stages = mutableListOf<TextPostProcessor>()
+        if (cleanupEnabled) stages += KotlinTextPostProcessor()
+        if (textFixReady()) stages += RemoteTextFixer(textFixConfig())
+        val postProcessor: TextPostProcessor? = when (stages.size) {
+            0 -> null
+            1 -> stages.single()
+            else -> CompositeTextPostProcessor(stages)
+        }
+        return DictationCoordinator(engine, postProcessor)
+    }
 
     /** True when any 64 ms window carries speech-like energy (RMS > ~0.8%). */
     fun hasSpeechEnergy(samples: ShortArray): Boolean {

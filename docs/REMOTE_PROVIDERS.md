@@ -12,7 +12,7 @@ still applies to the remote transcript.
 Everything is a single buffered upload of one finished utterance —
 the same shape the local engines present — no streaming sockets.
 
-## Providers (11 presets)
+## Providers (12 presets)
 
 | Preset | Endpoint (default) | Default model | Auth | Wire shape |
 |---|---|---|---|---|
@@ -20,6 +20,7 @@ the same shape the local engines present — no streaming sockets.
 | Groq | `api.groq.com/openai/v1/audio/transcriptions` | `whisper-large-v3-turbo` | Bearer | OpenAI-compatible multipart |
 | Mistral (Voxtral) | `api.mistral.ai/v1/audio/transcriptions` | `voxtral-mini-latest` | Bearer | OpenAI-compatible multipart |
 | DeepInfra | `api.deepinfra.com/v1/openai/audio/transcriptions` | `openai/whisper-large-v3-turbo` | Bearer | OpenAI-compatible multipart |
+| OpenRouter | `openrouter.ai/api/v1/audio/transcriptions` | `openai/whisper-large-v3` | Bearer | OpenAI-compatible multipart — override model for any OpenRouter STT model (`openai/whisper-1`, `deepgram/nova-3`, `elevenlabs/scribe-v2`, `nvidia/parakeet-tdt-0.6b-v3`, …) |
 | Custom server | *(you enter it)* | `whisper-1` | Bearer (optional) | OpenAI-compatible multipart — your Whisper server (Speaches/faster-whisper, whisper.cpp server, LocalAI, OVMS, any `/v1/audio/transcriptions` clone) |
 | ElevenLabs (Scribe) | `api.elevenlabs.io/v1/speech-to-text` | `scribe_v1` | `xi-api-key` | multipart `file`/`model_id`/`language_code` |
 | Deepgram | `api.deepgram.com/v1/listen` | `nova-3` | `Authorization: Token` | raw WAV body, `model`/`language`/`smart_format=true` in query |
@@ -27,6 +28,21 @@ the same shape the local engines present — no streaming sockets.
 | Google Cloud Speech | `speech.googleapis.com/v1/speech:recognize` | `latest_long` | `X-Goog-Api-Key` | JSON `{config{LINEAR16, …}, audio{content: base64 PCM}}` |
 | Hugging Face | `router.huggingface.co/hf-inference/models/{model}` | `openai/whisper-large-v3` | Bearer | raw WAV body, model in URL path |
 | AssemblyAI | `api.assemblyai.com/v2` | — | bare `Authorization` | upload raw → create job → poll to `completed` |
+
+**Live-tested 2026-12-31:** every OpenRouter STT model (39/39) was
+called live with the app's exact multipart shape — all confirmed
+working for ≈ $0.0101 total. Costs per model, the Meta Muse 16 kHz
+sample-rate adaptation (already satisfied by the app's 16 kHz WAV),
+and other quirks are recorded in
+[`OPENROUTER_TEST_2026-12-31.md`](OPENROUTER_TEST_2026-12-31.md).
+The other presets are covered by the mock/unit suite (30 tests);
+direct live calls need each provider's own key.
+
+**Text fixing (same endpoint style, different stage):** after
+transcription, an opt-in AI fixer can clean the text via any
+OpenAI-compatible chat endpoint — unified base URL + key + model
+settings, quick-fill presets, fetch-models picker, editable prompt.
+See [`TEXT_FIXING.md`](TEXT_FIXING.md).
 
 Notes:
 
@@ -87,7 +103,7 @@ Gladia / Soniox (async job polling variants), Cloudflare Workers AI
 
 | File | Role |
 |---|---|
-| `engine-remote/…/RemoteProviders.kt` | `WireFormat`, `AuthStyle`, the 11 presets, locale mapping |
+| `engine-remote/…/RemoteProviders.kt` | `WireFormat`, `AuthStyle`, the 12 presets, locale mapping |
 | `engine-remote/…/RemoteRequests.kt` | Pure `RemoteRequestBuilder` (incl. redacted `preview()`), `RemoteResponseParser`, `Pcm16Encoder` |
 | `engine-remote/…/MiniJson.kt` | Dependency-free JSON reader/writer for nested provider responses |
 | `engine-remote/…/RemoteAsrEngine.kt` | `AsrEngine` adapter: config resolution (preset defaults, `{model}`/`{region}` placeholders), HTTP execution, AssemblyAI polling |
